@@ -1,7 +1,5 @@
 'use client';
 
-export const dynamic = 'force-dynamic';
-
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
@@ -21,7 +19,7 @@ function Chip({ children, className = '' }: { children: any; className?: string 
   );
 }
 
-// 🎴 Component ไพ่ (ดอกใหญ่ตรงกลาง + 2 มุมตรงข้าม + หลังไพ่ลายเรียบ)
+// 🎴 Component ไพ่ (ดอกใหญ่ตรงกลาง, 2 มุมตรงข้าม, หลังไพ่ลายเรียบ)
 function PlayingCard({ card, highlight, faceDown }: { card?: any; highlight?: boolean; faceDown?: boolean }) {
   if (faceDown || !card) {
     return (
@@ -46,18 +44,15 @@ function PlayingCard({ card, highlight, faceDown }: { card?: any; highlight?: bo
         highlight ? 'ring-4 ring-[#d3fa74] border-[#d3fa74]' : 'border-neutral-200'
       } ${isRed ? 'text-red-600' : 'text-neutral-900'}`}
     >
-      {/* มุมซ้ายบน */}
       <div className="flex flex-col items-center leading-none self-start">
         <span className="font-black text-xs md:text-sm tracking-tighter">{rank}</span>
         <span className="text-[10px] md:text-xs leading-none">{card.s}</span>
       </div>
 
-      {/* ดอกตรงกลางขนาดใหญ่ */}
       <div className="absolute inset-0 flex items-center justify-center text-2xl md:text-3xl pointer-events-none drop-shadow-sm opacity-90">
         {card.s}
       </div>
 
-      {/* มุมขวาล่าง (กลับหัว) */}
       <div className="flex flex-col items-center leading-none self-end rotate-180">
         <span className="font-black text-xs md:text-sm tracking-tighter">{rank}</span>
         <span className="text-[10px] md:text-xs leading-none">{card.s}</span>
@@ -100,7 +95,7 @@ export default function Host() {
     return <main className="min-h-screen grid place-items-center text-[#9b9d92]">Connecting to table…</main>;
   }
 
-  const players = state.players;
+  const players = state.players || [];
   const board = state.board || [];
   const shareUrl = joinOrigin
     ? `${joinOrigin}/play/${room}`
@@ -108,7 +103,12 @@ export default function Host() {
     ? `${location.origin}/play/${room}`
     : '';
 
-  const reveal: any = new Map((state.showdown || []).map((x: any) => [x.id, x]));
+  // 🔥 ใช้ Plain Object {} ธรรมดา ไม่ใช้ <string, any> ตัดปัญหา Syntax Error 100%
+  const reveal: any = {};
+  (state.showdown || []).forEach((x: any) => {
+    reveal[x.id] = x;
+  });
+
   const isBest = (card: any, hand: any[]) => !!card && hand?.some((c: any) => c.r === card.r && c.s === card.s);
   const lastAction = state.lastAction;
 
@@ -129,8 +129,200 @@ export default function Host() {
       </header>
 
       <div className="mt-7 flex-1 grid xl:grid-cols-[1fr_290px] gap-5 min-h-0">
-        {/* โต๊ะโป๊กเกอร์กลาง */}
         <section className="glass rounded-3xl p-4 md:p-7 flex flex-col min-h-[630px]">
           <div className="flex justify-between text-xs text-[#9ca298]">
             <span>
-              ROOM <b className="mono text-[#d3fa74] tracking-[.
+              ROOM <b className="mono text-[#d3fa74] tracking-[.25em] ml-2">{room}</b>
+            </span>
+            <span>
+              {state.street?.toUpperCase()} {state.turn && '· ACTION IN PROGRESS'}
+            </span>
+          </div>
+
+          <div className="flex-1 flex items-center justify-center min-h-[490px]">
+            <div className="felt relative w-full max-w-4xl aspect-[1.55] rounded-[50%] border-[12px] border-[#382d21] flex items-center justify-center shadow-2xl">
+              <div className="absolute top-[8%] text-[9px] md:text-[10px] tracking-[.4em] text-white/45">
+                RIVER ROOM · TEXAS HOLD’EM (MAX 8)
+              </div>
+
+              <div className="text-center z-10">
+                <div className="text-[10px] tracking-[.25em] text-white/55 mb-3">
+                  {state.status === 'lobby' ? 'WAITING FOR PLAYERS' : 'COMMUNITY CARDS'}
+                </div>
+                <div className="flex gap-1.5 md:gap-2 justify-center">
+                  {Array.from({ length: 5 }, (_, i) => (
+                    <PlayingCard
+                      key={i}
+                      card={board[i]}
+                      highlight={players.some((p: any) => isBest(board[i], reveal[p.id]?.hand || []))}
+                    />
+                  ))}
+                </div>
+                <div className="mt-4 flex flex-col items-center">
+                  <div className="text-[10px] tracking-[.2em] text-white/50">
+                    {state.sidePots?.length > 1 ? 'MAIN + SIDE POTS' : 'MAIN POT'}
+                  </div>
+                  <div className="mt-1">
+                    <Chip className="text-2xl md:text-4xl">{state.pot}</Chip>
+                  </div>
+                  {state.sidePots?.length > 1 && (
+                    <div className="flex gap-2 mt-2">
+                      {state.sidePots.map((p: any, i: number) => (
+                        <span key={i} className="badge rounded-md px-2 py-1 text-[9px] text-[#dbe3d4]">
+                          {i === 0 ? 'MAIN' : 'SIDE ' + i} <Chip>{p.amount}</Chip>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {players.map((p: any, i: number) => {
+                let n = players.length;
+                let angle = (i / n) * Math.PI * 2 - Math.PI / 2;
+                let x = 50 + Math.cos(angle) * 43;
+                let y = 50 + Math.sin(angle) * 40;
+                let sd: any = reveal[p.id];
+                const isLastActor = lastAction?.playerId === p.id;
+
+                return (
+                  <div
+                    key={p.id}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-300"
+                    style={{ left: `${x}%`, top: `${y}%` }}
+                  >
+                    {isLastActor && (
+                      <div className="absolute -top-8 left-1/2 -translate-x-1/2 z-30 whitespace-nowrap animate-bounce">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] md:text-xs font-black shadow-xl border uppercase tracking-wider ${
+                            lastAction.type === 'fold'
+                              ? 'bg-red-950/90 text-red-300 border-red-500'
+                              : lastAction.type === 'raise'
+                              ? 'bg-amber-950/90 text-amber-300 border-amber-400'
+                              : lastAction.type === 'allin'
+                              ? 'bg-purple-950/90 text-purple-300 border-purple-400'
+                              : 'bg-[#14281e] text-[#d3fa74] border-[#d3fa74]'
+                          }`}
+                        >
+                          {lastAction.type} {lastAction.amount > 0 ? Number(lastAction.amount).toLocaleString() : ''}
+                        </span>
+                      </div>
+                    )}
+
+                    <div
+                      className={`rounded-xl border px-2 py-1.5 md:px-2.5 md:py-2 min-w-[78px] md:min-w-[105px] text-center backdrop-blur transition-all ${
+                        state.turn === p.id
+                          ? 'border-[#d3fa74] bg-[#14281e] shadow-[0_0_20px_#d3fa7440] scale-105'
+                          : 'border-white/10 bg-[#10261d]/90'
+                      } ${p.folded ? 'opacity-40' : ''}`}
+                    >
+                      <div className="flex items-center justify-center gap-1 text-[9px] md:text-[10px] text-white/55">
+                        {p.dealer && <span className="rounded-full bg-white text-black font-bold px-1.5">D</span>}
+                        {p.smallBlind && <span>SB</span>}
+                        {p.bigBlind && <span>BB</span>}
+                        {p.allIn && <span className="text-[#d3fa74] font-bold">ALL IN</span>}
+                      </div>
+
+                      <div className="font-bold text-[11px] md:text-xs truncate mt-0.5">{p.name}</div>
+                      <div className="mt-0.5">
+                        <Chip className="text-[11px] md:text-xs">{p.chips}</Chip>
+                      </div>
+
+                      {p.bet > 0 && (
+                        <div className="absolute left-1/2 -translate-x-1/2 top-full mt-1 badge rounded-full px-2 text-[9px]">
+                          <Chip>{p.bet}</Chip>
+                        </div>
+                      )}
+
+                      {sd && (
+                        <div className="flex gap-1 justify-center mt-2">
+                          <PlayingCard card={sd.hole?.[0]} highlight={isBest(sd.hole?.[0], sd.hand)} />
+                          <PlayingCard card={sd.hole?.[1]} highlight={isBest(sd.hole?.[1], sd.hand)} />
+                        </div>
+                      )}
+                      {sd?.handName && <div className="text-[9px] text-[#d3fa74] mt-1 font-bold">{sd.handName}</div>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        <aside className="flex flex-col gap-4">
+          <div className="glass rounded-3xl p-5">
+            <div className="text-xs uppercase tracking-[.2em] text-[#9b9d92]">Join this table</div>
+            <div className="mono text-5xl text-[#d3fa74] tracking-[.2em] mt-3">{room}</div>
+            <div className="bg-white p-3 rounded-2xl w-fit mt-4">
+              <QRCodeSVG value={shareUrl} size={148} />
+            </div>
+            <div className="text-xs text-[#9b9d92] mt-3 break-all">Scan to join · {shareUrl}</div>
+          </div>
+
+          <div className="glass rounded-3xl p-5 flex-1">
+            <div className="flex justify-between">
+              <span className="text-xs uppercase tracking-[.2em] text-[#9b9d92]">Table</span>
+              <span className="mono text-xs font-bold text-[#d3fa74]">{players.length}/8 PLAYERS</span>
+            </div>
+
+            <div className="mt-4 space-y-2">
+              {players.map((p: any) => (
+                <div key={p.id} className="flex justify-between items-center border-b border-[#2a322b] pb-2 text-sm">
+                  <span className="flex items-center gap-2 truncate max-w-[140px]">
+                    <i className={`w-2 h-2 rounded-full shrink-0 ${p.connected ? 'bg-[#d3fa74]' : 'bg-[#d8795f]'}`} />
+                    {p.name}
+                  </span>
+                  <Chip>{p.chips}</Chip>
+                </div>
+              ))}
+            </div>
+
+            {state.status === 'lobby' ? (
+              <button
+                disabled={players.length < 2}
+                onClick={() => getSocket().emit('host:start', { code: room })}
+                className="btn-primary rounded-xl w-full py-3 mt-6 disabled:opacity-30"
+              >
+                Deal first hand
+              </button>
+            ) : state.status === 'result' ? (
+              <div>
+                <div className="mt-5 space-y-2">
+                  {(state.results || []).map((r: any, i: number) => (
+                    <div key={i} className="rounded-xl bg-[#0d130e] p-3 text-xs">
+                      <div className="text-[#d3fa74] font-bold">
+                        {r.handName} · <Chip>{r.amount}</Chip>
+                      </div>
+                      <div className="text-[#a3aa9e] mt-1">
+                        Winner{r.winners?.length > 1 ? 's' : ''}:{' '}
+                        {r.winners?.map((id: string) => players.find((p: any) => p.id === id)?.name).join(', ') || '—'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  onClick={() => getSocket().emit('host:next', { code: room })}
+                  className="btn-primary rounded-xl w-full py-3 mt-5"
+                >
+                  Next hand →
+                </button>
+              </div>
+            ) : (
+              <div className="mt-6 text-xs text-[#a3aa9e]">
+                Blinds <Chip>{state.settings.smallBlind}</Chip> / <Chip>{state.settings.bigBlind}</Chip>
+                <div className="mt-2 text-[#6e766a]">
+                  {state.turn ? `${players.find((p: any) => p.id === state.turn)?.name} to act` : 'Waiting for next street'}
+                </div>
+              </div>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      <footer className="mt-5 text-[10px] text-[#555e53] flex justify-between">
+        <span>PRIVATE ROOM · MAX 8 PLAYERS · WSOP RULES</span>
+        <span>{state.hostConnected ? 'HOST CONNECTED' : 'RECONNECTING'}</span>
+      </footer>
+    </main>
+  );
+}
