@@ -1,0 +1,16 @@
+const SUITS=['♠','♥','♦','♣'];
+const RANKS='23456789TJQKA';
+function deck(){return SUITS.flatMap(s=>[...RANKS].map(r=>({r,s}))).sort(()=>Math.random()-.5)}
+const code=()=>Math.random().toString(36).slice(2,6).toUpperCase();
+const alive=p=>p.filter(x=>!x.folded&&x.chips>=0);
+function nextIndex(players,from,predicate=()=>true){for(let n=1;n<=players.length;n++){let i=(from+n)%players.length;if(predicate(players[i]))return i}return -1}
+function cardValue(c){return RANKS.indexOf(c.r)+2}
+function fiveRank(cards){let vals=cards.map(cardValue).sort((a,b)=>b-a),counts={};vals.forEach(v=>counts[v]=(counts[v]||0)+1);let groups=Object.entries(counts).map(([v,n])=>[+v,n]).sort((a,b)=>b[1]-a[1]||b[0]-a[0]);let flush=cards.every(c=>c.s===cards[0].s);let unique=[...new Set(vals)].sort((a,b)=>b-a);let straight=0;for(let i=0;i<=unique.length-5;i++)if(unique[i]-unique[i+4]===4)straight=unique[i];if(unique.join(',').includes('14,5,4,3,2'))straight=5;
+ if(flush&&straight)return [8,straight];if(groups[0][1]===4)return [7,groups[0][0],groups[1][0]];if(groups[0][1]===3&&groups[1][1]===2)return [6,groups[0][0],groups[1][0]];if(flush)return [5,...vals];if(straight)return [4,straight];if(groups[0][1]===3)return [3,groups[0][0],...groups.slice(1).map(g=>g[0]).sort((a,b)=>b-a)];if(groups[0][1]===2&&groups[1][1]===2)return [2,Math.max(groups[0][0],groups[1][0]),Math.min(groups[0][0],groups[1][0]),groups[2][0]];if(groups[0][1]===2)return [1,groups[0][0],...groups.slice(1).map(g=>g[0]).sort((a,b)=>b-a)];return [0,...vals]}
+function compare(a,b){for(let i=0;i<Math.max(a.length,b.length);i++){let d=(a[i]||0)-(b[i]||0);if(d)return d}return 0}
+function combinations(a,k,start=0,p=[],out=[]){if(p.length===k){out.push(p);return out}for(let i=start;i<=a.length-(k-p.length);i++)combinations(a,k,i+1,[...p,a[i]],out);return out}
+function bestHand(cards){return combinations(cards,5).map(c=>({cards:c,rank:fiveRank(c)})).sort((a,b)=>compare(b.rank,a.rank))[0]}
+function handName(rank){return ['High card','One pair','Two pair','Three of a kind','Straight','Flush','Full house','Four of a kind','Straight flush'][rank[0]]}
+function sidePots(players){let levels=[...new Set(players.map(p=>p.committed).filter(n=>n>0))].sort((a,b)=>a-b),previous=0;return levels.map(level=>{let contributors=players.filter(p=>p.committed>=level),amount=(level-previous)*contributors.length;previous=level;return {amount,eligible:contributors.filter(p=>!p.folded).map(p=>p.id),contributors:contributors.map(p=>p.id)}}).filter(p=>p.amount>0)}
+function publicRoom(r){return {code:r.code,mode:r.mode,status:r.status,settings:r.settings,players:r.players.map(({id,name,chips,seat,folded,allIn,bet,committed,connected})=>({id,name,chips,seat,folded,allIn,bet,committed,connected,dealer:seat===r.dealer,smallBlind:seat===r.sbSeat,bigBlind:seat===r.bbSeat})),board:r.board,street:r.street,pot:r.players.reduce((s,p)=>s+p.committed,0),sidePots:sidePots(r.players).map(p=>({amount:p.amount,eligible:p.eligible})),turn:r.turn,deadline:r.deadline,currentBet:r.currentBet,minimumRaise:r.minimumRaise,lastRaise:r.lastRaise,results:r.results,showdown:r.revealed||[],hostConnected:r.hostConnected}}
+module.exports={deck,code,nextIndex,alive,bestHand,compare,handName,sidePots,publicRoom};
