@@ -1,5 +1,11 @@
 'use client';
 
+
+// เพิ่มบรรทัดนี้ครับ
+export const dynamic = 'force-dynamic'; 
+
+import { useEffect, useState } from 'react';
+// ... โค้ดที่เหลือเหมือนเดิม
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
