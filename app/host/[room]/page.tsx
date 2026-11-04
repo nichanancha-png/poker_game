@@ -2,36 +2,41 @@
 
 export const dynamic = 'force-dynamic';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useParams } from 'next/navigation';
-import { QRCodeSVG } from 'qrcode.react';
 import { getSocket } from '../../../lib/socket';
 
-// 🪙 Component ชิป
-function Chip({ children, className = '' }: { children: any; className?: string }) {
+// 🪙 Component ชิปขนาดใหญ่
+function ChipDisplay({ amount, size = 'lg' }: { amount: any; size?: 'sm' | 'md' | 'lg' }) {
+  const sizeClasses = {
+    sm: 'text-sm font-semibold',
+    md: 'text-xl font-bold',
+    lg: 'text-3xl md:text-4xl font-extrabold',
+  };
+
   return (
-    <span className={`mono text-[#d3fa74] inline-flex items-center gap-1 font-bold ${className}`}>
-      <svg className="w-3.5 h-3.5 inline-block text-[#d3fa74] drop-shadow" viewBox="0 0 24 24" fill="currentColor">
+    <div className={`mono text-[#d3fa74] inline-flex items-center gap-2 drop-shadow ${sizeClasses[size]}`}>
+      <svg className="w-6 h-6 md:w-8 md:h-8 text-[#d3fa74] shrink-0" viewBox="0 0 24 24" fill="currentColor">
         <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" fill="none" strokeDasharray="3 2" />
         <circle cx="12" cy="12" r="6" fill="currentColor" fillOpacity="0.3" />
         <circle cx="12" cy="12" r="2" fill="currentColor" />
       </svg>
-      {Number(children || 0).toLocaleString()}
-    </span>
+      <span>{Number(amount || 0).toLocaleString()}</span>
+    </div>
   );
 }
 
-// 🎴 Component ไพ่ (ดอกใหญ่ตรงกลาง, 2 มุมตรงข้าม, หลังไพ่ลายเรียบ)
-function PlayingCard({ card, highlight, faceDown }: { card?: any; highlight?: boolean; faceDown?: boolean }) {
-  if (faceDown || !card) {
+// 🎴 Component ไพ่ในมือถือ (รองรับการแตะค้างเพื่อแง้มดูไพ่)
+function PlayerCard({ card, isPeeking }: { card: any; isPeeking: boolean }) {
+  // คว่ำไพ่ (หลังไพ่ลายเรียบหรู ไม่มีดอก)
+  if (!isPeeking || !card) {
     return (
-      <div
-        className={`w-11 h-[66px] md:w-14 md:h-[84px] rounded-lg bg-[#14231d] border-2 border-[#d3fa74]/40 shadow-md flex items-center justify-center p-1 select-none relative ${
-          highlight ? 'ring-4 ring-[#d3fa74]' : ''
-        }`}
-      >
-        <div className="w-full h-full rounded border border-dashed border-[#d3fa74]/20 flex items-center justify-center">
-          <div className="w-3.5 h-3.5 rounded-full border border-[#d3fa74]/30 bg-[#1d352b]/60" />
+      <div className="w-28 h-44 md:w-32 md:h-48 rounded-2xl bg-gradient-to-br from-[#1a2e26] via-[#0d1814] to-[#1a2e26] border-2 border-[#d3fa74]/40 shadow-2xl flex items-center justify-center p-2 relative select-none transition-transform duration-200">
+        <div className="w-full h-full rounded-xl border border-dashed border-[#d3fa74]/20 flex flex-col items-center justify-center gap-2">
+          <div className="w-8 h-8 rounded-full border border-[#d3fa74]/30 bg-[#1d352b]/60 flex items-center justify-center">
+            <span className="text-[#d3fa74]/60 text-xs">♠</span>
+          </div>
+          <span className="text-[10px] text-white/30 uppercase tracking-widest">TAP TO PEEK</span>
         </div>
       </div>
     );
@@ -40,285 +45,275 @@ function PlayingCard({ card, highlight, faceDown }: { card?: any; highlight?: bo
   const isRed = card.s === '♥' || card.s === '♦';
   const rank = card.r === 'T' ? '10' : card.r;
 
+  // หงายไพ่ (ดอกใหญ่ตรงกลาง, 2 มุมตรงข้าม)
   return (
     <div
-      className={`w-11 h-[66px] md:w-14 md:h-[84px] rounded-lg bg-white shadow-xl p-1 flex flex-col justify-between relative select-none border-2 ${
-        highlight ? 'ring-4 ring-[#d3fa74] border-[#d3fa74]' : 'border-neutral-200'
-      } ${isRed ? 'text-red-600' : 'text-neutral-900'}`}
+      className={`w-28 h-44 md:w-32 md:h-48 rounded-2xl bg-white shadow-2xl p-2.5 flex flex-col justify-between relative select-none border-2 border-neutral-300 transition-transform duration-200 ${
+        isRed ? 'text-red-600' : 'text-neutral-900'
+      }`}
     >
+      {/* มุมซ้ายบน */}
       <div className="flex flex-col items-center leading-none self-start">
-        <span className="font-black text-xs md:text-sm tracking-tighter">{rank}</span>
-        <span className="text-[10px] md:text-xs leading-none">{card.s}</span>
+        <span className="font-black text-2xl tracking-tighter">{rank}</span>
+        <span className="text-base leading-none mt-0.5">{card.s}</span>
       </div>
 
-      <div className="absolute inset-0 flex items-center justify-center text-2xl md:text-3xl pointer-events-none drop-shadow-sm opacity-90">
+      {/* ดอกตรงกลางขนาดใหญ่มาก */}
+      <div className="absolute inset-0 flex items-center justify-center text-6xl pointer-events-none drop-shadow-sm opacity-90">
         {card.s}
       </div>
 
+      {/* มุมขวาล่าง (กลับหัว 180 องศา) */}
       <div className="flex flex-col items-center leading-none self-end rotate-180">
-        <span className="font-black text-xs md:text-sm tracking-tighter">{rank}</span>
-        <span className="text-[10px] md:text-xs leading-none">{card.s}</span>
+        <span className="font-black text-2xl tracking-tighter">{rank}</span>
+        <span className="text-base leading-none mt-0.5">{card.s}</span>
       </div>
     </div>
   );
 }
 
-export default function Host() {
+export default function PlayerController() {
   const { room } = useParams() as { room: string };
-  const [state, setState] = useState<any>(null);
-  const [joinOrigin, setJoinOrigin] = useState('');
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
-        fetch('/api/network')
-          .then((r) => r.json())
-          .then((x) => {
-            if (x.addresses?.length) {
-              setJoinOrigin(`${location.protocol}//${x.addresses[0]}:${location.port || 3000}`);
-            }
-          });
-      } else {
-        setJoinOrigin(location.origin);
-      }
-    }
-  }, []);
+  const [joined, setJoined] = useState(false);
+  const [name, setName] = useState('');
+  const [chips, setChips] = useState('1000');
+  const [privateState, setPrivateState] = useState<any>(null);
+  const [roomState, setRoomState] = useState<any>(null);
+  const [peekAll, setPeekAll] = useState(false);
+  const [raiseAmount, setRaiseAmount] = useState(0);
 
   useEffect(() => {
     const s = getSocket();
-    s.emit('host:resume', { code: room, token: localStorage.getItem('river-host:' + room) }, () => {});
-    s.on('room:state', setState);
+    const token = localStorage.getItem('river-player-token:' + room);
+
+    // พยายาม Reconnect อัตโนมัติถ้ามี Session เดิม
+    if (token) {
+      s.emit('room:join', { code: room, token }, (res: any) => {
+        if (res.ok) setJoined(true);
+      });
+    }
+
+    s.on('room:state', setRoomState);
+    s.on('player:private', setPrivateState);
+
     return () => {
-      s.off('room:state', setState);
+      s.off('room:state', setRoomState);
+      s.off('player:private', setPrivateState);
     };
   }, [room]);
 
-  if (!state) {
-    return <main className="min-h-screen grid place-items-center text-[#9b9d92]">Connecting to table…</main>;
+  const handleJoin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+
+    const s = getSocket();
+    s.emit('room:join', { code: room, name, chips: Number(chips) }, (res: any) => {
+      if (res.ok) {
+        localStorage.setItem('river-player-token:' + room, res.token);
+        setJoined(true);
+      } else {
+        alert(res.error || 'ไม่สามารถเข้าห้องได้');
+      }
+    });
+  };
+
+  const sendAction = (type: string, amount?: number) => {
+    const s = getSocket();
+    s.emit('player:action', { code: room, action: { type, amount } });
+  };
+
+  // ข้อมูลของผู้เล่นปัจจุบัน
+  const me = roomState?.players?.find((p: any) => p.id === privateState?.id);
+  const isMyTurn = privateState?.turn;
+  const currentBet = roomState?.currentBet || 0;
+  const myBet = me?.bet || 0;
+  const callAmount = Math.max(0, currentBet - myBet);
+  const minRaise = roomState?.minimumRaise || roomState?.settings?.bigBlind || 20;
+
+  // 1. หน้าจอ Join ก่อนเข้าโต๊ะ
+  if (!joined) {
+    return (
+      <main className="min-h-screen flex items-center justify-center p-6 bg-[#0a0c0a] text-white">
+        <form onSubmit={handleJoin} className="glass p-7 rounded-3xl w-full max-w-sm flex flex-col gap-5 border border-white/10">
+          <div className="text-center">
+            <span className="text-xs uppercase tracking-[.25em] text-[#9b9d92]">Room</span>
+            <div className="mono text-4xl text-[#d3fa74] font-black tracking-widest mt-1">{room}</div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label className="text-xs text-[#a1a69c]">Your Name</label>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Phil Ivey"
+              className="bg-[#151914] border border-[#30382f] rounded-xl px-4 py-3 text-white outline-none focus:border-[#d3fa74]"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label className="text-xs text-[#a1a69c]">Starting Chips</label>
+            <input
+              type="number"
+              min="100"
+              max="1000000"
+              value={chips}
+              onChange={(e) => setChips(e.target.value)}
+              className="bg-[#151914] border border-[#30382f] rounded-xl px-4 py-3 text-white outline-none focus:border-[#d3fa74]"
+            />
+          </div>
+
+          <button type="submit" className="btn-primary py-4 rounded-xl font-bold mt-2 text-base">
+            Join Table
+          </button>
+        </form>
+      </main>
+    );
   }
 
-  const players = state.players;
-  const board = state.board || [];
-  const shareUrl = joinOrigin
-    ? `${joinOrigin}/play/${room}`
-    : typeof window !== 'undefined'
-    ? `${location.origin}/play/${room}`
-    : '';
-
-  const reveal: any = new Map((state.showdown || []).map((x: any) => [x.id, x]));
-  const isBest = (card: any, hand: any[]) => !!card && hand?.some((c: any) => c.r === card.r && c.s === card.s);
-  const lastAction = state.lastAction;
-
+  // 2. หน้าจอมือถือขณะเล่น (ไม่มีโต๊ะกลาง โฟกัสแค่ตัวเอง)
   return (
-    <main className="min-h-screen p-4 md:p-8 flex flex-col">
-      <header className="flex justify-between items-center">
-        <a href="/" className="font-extrabold tracking-[.15em] text-sm">
-          RIVER ROOM <span className="text-[#697267]">/</span> HOST
-        </a>
-        <div className="flex gap-3 items-center">
-          <span className="badge rounded-lg px-3 py-2 text-xs text-[#a8aea3]">
-            {state.mode === 'tournament' ? 'TOURNAMENT' : 'CASH GAME'}
-          </span>
-          <button onClick={() => navigator.clipboard.writeText(shareUrl)} className="glass rounded-lg px-3 py-2 text-xs">
-            Copy join link
-          </button>
+    <main className="min-h-screen flex flex-col justify-between p-5 bg-[#080c09] text-white select-none">
+      {/* แถบด้านบน: ชื่อ, ชิปปัจจุบัน, สถานะ */}
+      <header className="flex justify-between items-center bg-[#101712] border border-white/10 p-4 rounded-2xl">
+        <div>
+          <div className="text-xs text-[#9b9d92] flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#d3fa74]" />
+            ROOM {room} · {me?.name || 'Player'}
+          </div>
+          <div className="mt-1">
+            <ChipDisplay amount={me?.chips || 0} size="md" />
+          </div>
         </div>
+
+        {myBet > 0 && (
+          <div className="text-right">
+            <span className="text-[10px] text-white/50 uppercase tracking-widest">In pot</span>
+            <div className="text-xs text-[#d3fa74] font-bold">
+              <ChipDisplay amount={myBet} size="sm" />
+            </div>
+          </div>
+        )}
       </header>
 
-      <div className="mt-7 flex-1 grid xl:grid-cols-[1fr_290px] gap-5 min-h-0">
-        <section className="glass rounded-3xl p-4 md:p-7 flex flex-col min-h-[630px]">
-          <div className="flex justify-between text-xs text-[#9ca298]">
-            <span>
-              ROOM <b className="mono text-[#d3fa74] tracking-[.25em] ml-2">{room}</b>
-            </span>
-            <span>
-              {state.street?.toUpperCase()} {state.turn && '· ACTION IN PROGRESS'}
-            </span>
+      {/* ตรงกลาง: ไพ่ในมือ 2 ใบ (แตะหรือกดปุ่มเพื่อดู) */}
+      <section className="flex flex-col items-center justify-center my-auto py-4">
+        {isMyTurn && (
+          <div className="mb-4 px-4 py-1.5 rounded-full bg-[#d3fa74] text-black font-extrabold text-sm animate-pulse shadow-[0_0_20px_#d3fa7480]">
+            ⚡ YOUR TURN TO ACT
           </div>
+        )}
 
-          <div className="flex-1 flex items-center justify-center min-h-[490px]">
-            <div className="felt relative w-full max-w-4xl aspect-[1.55] rounded-[50%] border-[12px] border-[#382d21] flex items-center justify-center shadow-2xl">
-              <div className="absolute top-[8%] text-[9px] md:text-[10px] tracking-[.4em] text-white/45">
-                RIVER ROOM · TEXAS HOLD’EM (MAX 8)
+        <div
+          className="flex gap-4 justify-center cursor-pointer active:scale-95 transition-transform"
+          onMouseDown={() => setPeekAll(true)}
+          onMouseUp={() => setPeekAll(false)}
+          onTouchStart={() => setPeekAll(true)}
+          onTouchEnd={() => setPeekAll(false)}
+        >
+          <PlayerCard card={privateState?.hole?.[0]} isPeeking={peekAll} />
+          <PlayerCard card={privateState?.hole?.[1]} isPeeking={peekAll} />
+        </div>
+
+        {/* ปุ่มสลับเปิด/ปิดดูไพ่ */}
+        <button
+          onClick={() => setPeekAll(!peekAll)}
+          className="mt-6 px-5 py-2.5 rounded-xl border border-white/20 bg-white/5 text-xs text-white/70 font-bold active:bg-white/20 flex items-center gap-2"
+        >
+          {peekAll ? '🔒 Hide Cards' : '👁️ Hold / Tap to Peek Cards'}
+        </button>
+      </section>
+
+      {/* แถบด้านล่าง: แผงควบคุม Action (กดได้เฉพาะเทิร์นของตัวเอง) */}
+      <footer className="w-full flex flex-col gap-3">
+        {isMyTurn ? (
+          <div className="flex flex-col gap-3">
+            {/* Raise Slider / Controls */}
+            <div className="bg-[#121a14] border border-white/10 p-3 rounded-2xl flex flex-col gap-2">
+              <div className="flex justify-between text-xs text-white/70">
+                <span>Raise to:</span>
+                <ChipDisplay amount={raiseAmount || currentBet + minRaise} size="sm" />
               </div>
-
-              <div className="text-center z-10">
-                <div className="text-[10px] tracking-[.25em] text-white/55 mb-3">
-                  {state.status === 'lobby' ? 'WAITING FOR PLAYERS' : 'COMMUNITY CARDS'}
-                </div>
-                <div className="flex gap-1.5 md:gap-2 justify-center">
-                  {Array.from({ length: 5 }, (_, i) => (
-                    <PlayingCard
-                      key={i}
-                      card={board[i]}
-                      highlight={players.some((p: any) => isBest(board[i], reveal.get(p.id)?.hand || []))}
-                    />
-                  ))}
-                </div>
-                <div className="mt-4 flex flex-col items-center">
-                  <div className="text-[10px] tracking-[.2em] text-white/50">
-                    {state.sidePots?.length > 1 ? 'MAIN + SIDE POTS' : 'MAIN POT'}
-                  </div>
-                  <div className="mt-1">
-                    <Chip className="text-2xl md:text-4xl">{state.pot}</Chip>
-                  </div>
-                  {state.sidePots?.length > 1 && (
-                    <div className="flex gap-2 mt-2">
-                      {state.sidePots.map((p: any, i: number) => (
-                        <span key={i} className="badge rounded-md px-2 py-1 text-[9px] text-[#dbe3d4]">
-                          {i === 0 ? 'MAIN' : 'SIDE ' + i} <Chip>{p.amount}</Chip>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {players.map((p: any, i: number) => {
-                let n = players.length;
-                let angle = (i / n) * Math.PI * 2 - Math.PI / 2;
-                let x = 50 + Math.cos(angle) * 43;
-                let y = 50 + Math.sin(angle) * 40;
-                let sd: any = reveal.get(p.id);
-                const isLastActor = lastAction?.playerId === p.id;
-
-                return (
-                  <div
-                    key={p.id}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-300"
-                    style={{ left: `${x}%`, top: `${y}%` }}
-                  >
-                    {isLastActor && (
-                      <div className="absolute -top-8 left-1/2 -translate-x-1/2 z-30 whitespace-nowrap animate-bounce">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] md:text-xs font-black shadow-xl border uppercase tracking-wider ${
-                            lastAction.type === 'fold'
-                              ? 'bg-red-950/90 text-red-300 border-red-500'
-                              : lastAction.type === 'raise'
-                              ? 'bg-amber-950/90 text-amber-300 border-amber-400'
-                              : lastAction.type === 'allin'
-                              ? 'bg-purple-950/90 text-purple-300 border-purple-400'
-                              : 'bg-[#14281e] text-[#d3fa74] border-[#d3fa74]'
-                          }`}
-                        >
-                          {lastAction.type} {lastAction.amount > 0 ? Number(lastAction.amount).toLocaleString() : ''}
-                        </span>
-                      </div>
-                    )}
-
-                    <div
-                      className={`rounded-xl border px-2 py-1.5 md:px-2.5 md:py-2 min-w-[78px] md:min-w-[105px] text-center backdrop-blur transition-all ${
-                        state.turn === p.id
-                          ? 'border-[#d3fa74] bg-[#14281e] shadow-[0_0_20px_#d3fa7440] scale-105'
-                          : 'border-white/10 bg-[#10261d]/90'
-                      } ${p.folded ? 'opacity-40' : ''}`}
-                    >
-                      <div className="flex items-center justify-center gap-1 text-[9px] md:text-[10px] text-white/55">
-                        {p.dealer && <span className="rounded-full bg-white text-black font-bold px-1.5">D</span>}
-                        {p.smallBlind && <span>SB</span>}
-                        {p.bigBlind && <span>BB</span>}
-                        {p.allIn && <span className="text-[#d3fa74] font-bold">ALL IN</span>}
-                      </div>
-
-                      <div className="font-bold text-[11px] md:text-xs truncate mt-0.5">{p.name}</div>
-                      <div className="mt-0.5">
-                        <Chip className="text-[11px] md:text-xs">{p.chips}</Chip>
-                      </div>
-
-                      {p.bet > 0 && (
-                        <div className="absolute left-1/2 -translate-x-1/2 top-full mt-1 badge rounded-full px-2 text-[9px]">
-                          <Chip>{p.bet}</Chip>
-                        </div>
-                      )}
-
-                      {sd && (
-                        <div className="flex gap-1 justify-center mt-2">
-                          <PlayingCard card={sd.hole?.[0]} highlight={isBest(sd.hole?.[0], sd.hand)} />
-                          <PlayingCard card={sd.hole?.[1]} highlight={isBest(sd.hole?.[1], sd.hand)} />
-                        </div>
-                      )}
-                      {sd?.handName && <div className="text-[9px] text-[#d3fa74] mt-1 font-bold">{sd.handName}</div>}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        <aside className="flex flex-col gap-4">
-          <div className="glass rounded-3xl p-5">
-            <div className="text-xs uppercase tracking-[.2em] text-[#9b9d92]">Join this table</div>
-            <div className="mono text-5xl text-[#d3fa74] tracking-[.2em] mt-3">{room}</div>
-            <div className="bg-white p-3 rounded-2xl w-fit mt-4">
-              <QRCodeSVG value={shareUrl} size={148} />
-            </div>
-            <div className="text-xs text-[#9b9d92] mt-3 break-all">Scan to join · {shareUrl}</div>
-          </div>
-
-          <div className="glass rounded-3xl p-5 flex-1">
-            <div className="flex justify-between">
-              <span className="text-xs uppercase tracking-[.2em] text-[#9b9d92]">Table</span>
-              <span className="mono text-xs font-bold text-[#d3fa74]">{players.length}/8 PLAYERS</span>
-            </div>
-
-            <div className="mt-4 space-y-2">
-              {players.map((p: any) => (
-                <div key={p.id} className="flex justify-between items-center border-b border-[#2a322b] pb-2 text-sm">
-                  <span className="flex items-center gap-2 truncate max-w-[140px]">
-                    <i className={`w-2 h-2 rounded-full shrink-0 ${p.connected ? 'bg-[#d3fa74]' : 'bg-[#d8795f]'}`} />
-                    {p.name}
-                  </span>
-                  <Chip>{p.chips}</Chip>
-                </div>
-              ))}
-            </div>
-
-            {state.status === 'lobby' ? (
-              <button
-                disabled={players.length < 2}
-                onClick={() => getSocket().emit('host:start', { code: room })}
-                className="btn-primary rounded-xl w-full py-3 mt-6 disabled:opacity-30"
-              >
-                Deal first hand
-              </button>
-            ) : state.status === 'result' ? (
-              <div>
-                <div className="mt-5 space-y-2">
-                  {(state.results || []).map((r: any, i: number) => (
-                    <div key={i} className="rounded-xl bg-[#0d130e] p-3 text-xs">
-                      <div className="text-[#d3fa74] font-bold">
-                        {r.handName} · <Chip>{r.amount}</Chip>
-                      </div>
-                      <div className="text-[#a3aa9e] mt-1">
-                        Winner{r.winners?.length > 1 ? 's' : ''}:{' '}
-                        {r.winners?.map((id: string) => players.find((p: any) => p.id === id)?.name).join(', ') || '—'}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+              <input
+                type="range"
+                min={currentBet + minRaise}
+                max={(me?.chips || 0) + myBet}
+                step={minRaise}
+                value={raiseAmount || currentBet + minRaise}
+                onChange={(e) => setRaiseAmount(Number(e.target.value))}
+                className="w-full accent-[#d3fa74]"
+              />
+              <div className="flex gap-2 mt-1">
                 <button
-                  onClick={() => getSocket().emit('host:next', { code: room })}
-                  className="btn-primary rounded-xl w-full py-3 mt-5"
+                  onClick={() => setRaiseAmount(currentBet + minRaise)}
+                  className="flex-1 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold"
                 >
-                  Next hand →
+                  Min
+                </button>
+                <button
+                  onClick={() => setRaiseAmount((roomState?.pot || 0) / 2 + currentBet)}
+                  className="flex-1 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold"
+                >
+                  1/2 Pot
+                </button>
+                <button
+                  onClick={() => setRaiseAmount((roomState?.pot || 0) + currentBet)}
+                  className="flex-1 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold"
+                >
+                  Pot
+                </button>
+                <button
+                  onClick={() => setRaiseAmount((me?.chips || 0) + myBet)}
+                  className="flex-1 py-1.5 rounded-lg bg-purple-950/60 border border-purple-500/40 text-purple-300 text-[10px] font-bold"
+                >
+                  Max All-in
                 </button>
               </div>
-            ) : (
-              <div className="mt-6 text-xs text-[#a3aa9e]">
-                Blinds <Chip>{state.settings.smallBlind}</Chip> / <Chip>{state.settings.bigBlind}</Chip>
-                <div className="mt-2 text-[#6e766a]">
-                  {state.turn ? `${players.find((p: any) => p.id === state.turn)?.name} to act` : 'Waiting for next street'}
-                </div>
-              </div>
-            )}
-          </div>
-        </aside>
-      </div>
+            </div>
 
-      <footer className="mt-5 text-[10px] text-[#555e53] flex justify-between">
-        <span>PRIVATE ROOM · MAX 8 PLAYERS · WSOP RULES</span>
-        <span>{state.hostConnected ? 'HOST CONNECTED' : 'RECONNECTING'}</span>
+            {/* ปุ่มกดหลัก: Fold / Check / Call / Raise */}
+            <div className="grid grid-cols-3 gap-2">
+              {/* Fold */}
+              <button
+                onClick={() => sendAction('fold')}
+                className="py-4 rounded-2xl bg-red-950/80 border border-red-500/50 text-red-300 font-black text-sm active:scale-95 transition-transform"
+              >
+                FOLD
+              </button>
+
+              {/* Check or Call */}
+              {callAmount === 0 ? (
+                <button
+                  onClick={() => sendAction('check')}
+                  className="py-4 rounded-2xl bg-white/10 border border-white/30 text-white font-black text-sm active:scale-95 transition-transform"
+                >
+                  CHECK
+                </button>
+              ) : (
+                <button
+                  onClick={() => sendAction('call')}
+                  className="py-4 rounded-2xl bg-[#1d6145] border border-[#d3fa74]/50 text-white font-black text-sm active:scale-95 transition-transform flex flex-col items-center justify-center leading-none"
+                >
+                  <span>CALL</span>
+                  <span className="text-[10px] text-[#d3fa74] mt-1">{callAmount.toLocaleString()}</span>
+                </button>
+              )}
+
+              {/* Raise / All-in */}
+              <button
+                onClick={() => sendAction('raise', raiseAmount || currentBet + minRaise)}
+                className="py-4 rounded-2xl bg-[#d3fa74] text-black font-black text-sm active:scale-95 transition-transform"
+              >
+                RAISE
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="bg-[#101712] border border-white/5 p-4 rounded-2xl text-center text-xs text-white/40">
+            {me?.folded ? 'You have folded this hand' : 'Waiting for other players to act…'}
+          </div>
+        )}
       </footer>
     </main>
   );
