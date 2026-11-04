@@ -52,7 +52,7 @@ export default function Home() {
           </div>
 
           <div className="flex gap-6 mt-14 text-xs text-[#686f65] uppercase tracking-widest">
-            <span>2–6 players</span>
+            <span>2–8 players</span>
             <span>·</span>
             <span>Cash or tournament</span>
             <span>·</span>
