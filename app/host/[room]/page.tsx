@@ -111,6 +111,9 @@ export default function Host() {
   const bb = state.settings?.bigBlind || 20;
   const potBB = ((state.pot || 0) / bb).toFixed(1);
 
+  // เช็คว่าอยู่ในช่วง Showdown หรือประกาศผลหรือไม่
+  const isShowdownPhase = state.status === 'showdown' || state.status === 'result';
+
   return (
     <main className="min-h-screen p-4 md:p-8 flex flex-col">
       <header className="flex justify-between items-center">
@@ -141,9 +144,7 @@ export default function Host() {
           <div className="flex-1 flex items-center justify-center min-h-[490px]">
             <div className="felt relative w-full max-w-4xl aspect-[1.55] rounded-[50%] border-[12px] border-[#382d21] flex items-center justify-center shadow-2xl">
               
-              {/* ไพ่กองกลาง 5 ใบ และ Pot */}
               <div className="text-center z-10">
-                {/* เปลี่ยนเป็น RIVER ROOM · TEXAS HOLD’EM (MAX 8) ตามที่ขอ */}
                 <div className="text-[10px] md:text-[11px] tracking-[.3em] text-[#d3fa74]/90 font-bold mb-3">
                   RIVER ROOM · TEXAS HOLD’EM (MAX 8)
                 </div>
@@ -153,12 +154,11 @@ export default function Host() {
                     <PlayingCard
                       key={i}
                       card={board[i]}
-                      highlight={players.some((p: any) => isBest(board[i], reveal[p.id]?.hand || []))}
+                      highlight={isShowdownPhase && players.some((p: any) => isBest(board[i], reveal[p.id]?.hand || []))}
                     />
                   ))}
                 </div>
 
-                {/* Pot กลาง + ขนาด BB + แสดง Blinds ตรงกลาง */}
                 <div className="mt-3 flex flex-col items-center">
                   <div className="text-[10px] tracking-[.2em] text-white/50">
                     {state.sidePots?.length > 1 ? 'MAIN + SIDE POTS' : 'TOTAL POT'}
@@ -168,7 +168,6 @@ export default function Host() {
                     <span className="mono text-xs text-[#d3fa74]/70 font-semibold mt-0.5">({potBB} BB)</span>
                   </div>
 
-                  {/* โชว์ Blinds ตรงกลาง */}
                   <div className="mt-2 px-3 py-1 rounded-full bg-black/40 border border-white/10 text-[10px] text-white/80 font-mono">
                     BLINDS: <span className="text-[#d3fa74]">{state.settings.smallBlind}</span> / <span className="text-[#d3fa74]">{state.settings.bigBlind}</span>
                   </div>
@@ -185,7 +184,6 @@ export default function Host() {
                 </div>
               </div>
 
-              {/* ผู้เล่น 8 คนรอบโต๊ะ */}
               {players.map((p: any, i: number) => {
                 let n = players.length;
                 let angle = (i / n) * Math.PI * 2 - Math.PI / 2;
@@ -227,7 +225,6 @@ export default function Host() {
                       } ${p.folded ? 'opacity-40' : ''}`}
                     >
                       <div className="flex items-center justify-center gap-1 text-[9px] md:text-[10px] text-white/55">
-                        {/* ปุ่ม BTN ในวงกลมสีเทา */}
                         {p.dealer && (
                           <span className="rounded-full bg-zinc-600 text-white font-black px-1.5 py-0.2 text-[8px] md:text-[9px] shadow border border-zinc-400/50">
                             {isHeadsUp ? 'BTN/SB' : 'BTN'}
@@ -239,9 +236,10 @@ export default function Host() {
                       </div>
 
                       <div className="font-bold text-[11px] md:text-xs truncate mt-0.5">{p.name}</div>
-                      <div className="mt-0.5 flex flex-col items-center">
+                      
+                      {/* 🔥 ลบ BB ออกแล้ว เหลือแค่จำนวนชิปของผู้เล่น */}
+                      <div className="mt-0.5">
                         <Chip className="text-[11px] md:text-xs">{p.chips}</Chip>
-                        <span className="mono text-[9px] text-[#d3fa74]/60">({(p.chips / bb).toFixed(1)} BB)</span>
                       </div>
 
                       {p.bet > 0 && (
@@ -250,13 +248,16 @@ export default function Host() {
                         </div>
                       )}
 
-                      {sd && (
+                      {/* 🔥 แสดงไพ่เฉพาะตอนจบตา (Showdown / Result) เท่านั้น พอเริ่มตาใหม่จะซ่อนอัตโนมัติ */}
+                      {isShowdownPhase && sd && (
                         <div className="flex gap-1 justify-center mt-2">
                           <PlayingCard card={sd.hole?.[0]} highlight={isBest(sd.hole?.[0], sd.hand)} />
                           <PlayingCard card={sd.hole?.[1]} highlight={isBest(sd.hole?.[1], sd.hand)} />
                         </div>
                       )}
-                      {sd?.handName && <div className="text-[9px] text-[#d3fa74] mt-1 font-bold">{sd.handName}</div>}
+                      {isShowdownPhase && sd?.handName && (
+                        <div className="text-[9px] text-[#d3fa74] mt-1 font-bold">{sd.handName}</div>
+                      )}
                     </div>
                   </div>
                 );
@@ -288,10 +289,8 @@ export default function Host() {
                     <i className={`w-2 h-2 rounded-full shrink-0 ${p.connected ? 'bg-[#d3fa74]' : 'bg-[#d8795f]'}`} />
                     {p.name}
                   </span>
-                  <div className="text-right">
-                    <Chip>{p.chips}</Chip>
-                    <div className="text-[10px] text-white/40 mono">({(p.chips / bb).toFixed(1)} BB)</div>
-                  </div>
+                  {/* 🔥 ลบ BB ในแถบด้านขวาออกด้วย เหลือแค่จำนวนชิป */}
+                  <Chip>{p.chips}</Chip>
                 </div>
               ))}
             </div>

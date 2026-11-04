@@ -175,7 +175,6 @@ function showdown(io,r){
   revealNext();
 }
 
-// 🔥 ระบบคัดคนชิปหมดออกจากโต๊ะ เพื่อให้ไป Rebuy ซื้อชิปใหม่
 function cleanBustedPlayers(io, r) {
   const busted = r.players.filter(p => p.chips <= 0);
   for (const p of busted) {
@@ -192,9 +191,10 @@ function cleanBustedPlayers(io, r) {
 
 function beginHand(io,r){
   clearTimer(r);
-  cleanBustedPlayers(io, r); // คัดคนชิปหมดออก
+  if (r.showdownTimer) clearTimeout(r.showdownTimer);
+  
+  cleanBustedPlayers(io, r);
 
-  // ถ้าเหลือผู้เล่นที่มีชิปน้อยกว่า 2 คน ให้กลับไปรอที่ Lobby รอคนเข้ามาใหม่
   if (r.players.length < 2) {
     r.status = 'lobby';
     r.street = 'lobby';
@@ -203,9 +203,13 @@ function beginHand(io,r){
     return;
   }
 
-  r.lastAction=null;
+  // 🔥 ล้างค่าไพ่ที่เคยเปิดจากรอบที่แล้วออกทั้งหมด 100%
+  r.revealed = [];
+  r.showdown = [];
+  r.results = [];
+  r.lastAction = null;
+
   r.status='playing';
-  r.results=[];
   r.street='preflop';
   r.board=[];
   r.deck=deck();
@@ -293,7 +297,6 @@ app.prepare().then(()=>{
       emitRoom(io,r);
     });
 
-    // 🔥 อนุญาตให้เข้าห้องได้ตลอดเวลา แม้เกมจะเริ่มไปแล้ว
     s.on('room:join',(d,cb)=>{
       let r=rooms.get(String(d.code||'').toUpperCase());
       if(!r)return cb({error:'ไม่พบห้องนี้'});
@@ -302,8 +305,6 @@ app.prepare().then(()=>{
 
       if(!p){
         if(r.players.length >= 8) return cb({error:'ห้องเต็มแล้ว (สูงสุด 8 คน)'});
-        
-        // ถ้าเข้ามาระหว่างเกมกำลังเล่นอยู่ จะหมอบไว้ก่อนและรอเล่นรอบถัดไป
         const isMidGame = r.status !== 'lobby';
 
         p={
@@ -322,7 +323,6 @@ app.prepare().then(()=>{
         };
         r.players.push(p);
       } else {
-        // หากผู้เล่นเดิมเติมชิปเพิ่ม
         if (p.chips <= 0 && d.chips) {
           p.chips = Math.max(100, Math.min(1000000, +d.chips));
           p.folded = r.status !== 'lobby';
