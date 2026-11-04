@@ -7,7 +7,6 @@ import { useParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { getSocket } from '../../../lib/socket';
 
-// 🪙 Component ไอคอนชิปพร้อมตัวเลขขนาดใหญ่
 function Chip({ children, className = '' }: { children: any; className?: string }) {
   return (
     <span className={`mono text-[#d3fa74] inline-flex items-center gap-1.5 font-bold ${className}`}>
@@ -21,7 +20,6 @@ function Chip({ children, className = '' }: { children: any; className?: string 
   );
 }
 
-// 🎴 หน้าไพ่: ดอกใหญ่ตรงกลาง + 2 มุมตรงข้าม
 function Card({ card }: { card: any }) {
   let red = card?.s === '♥' || card?.s === '♦';
   let r = card?.r === 'T' ? '10' : card?.r;
@@ -32,18 +30,15 @@ function Card({ card }: { card: any }) {
         red ? 'text-red-600' : 'text-neutral-900'
       }`}
     >
-      {/* มุมซ้ายบน */}
       <div className="flex flex-col items-center leading-none self-start">
         <span className="font-black text-xl tracking-tighter">{r}</span>
         <span className="text-xs leading-none mt-0.5">{card?.s}</span>
       </div>
 
-      {/* ดอกตรงกลางขนาดใหญ่ */}
       <div className="absolute inset-0 flex items-center justify-center text-5xl pointer-events-none drop-shadow-sm opacity-90">
         {card?.s}
       </div>
 
-      {/* มุมขวาล่าง กลับหัว 180 องศา */}
       <div className="flex flex-col items-center leading-none self-end rotate-180">
         <span className="font-black text-xl tracking-tighter">{r}</span>
         <span className="text-xs leading-none mt-0.5">{card?.s}</span>
@@ -52,7 +47,6 @@ function Card({ card }: { card: any }) {
   );
 }
 
-// 🎴 หลังไพ่: ลายเรียบหรู ไม่มีดอก
 function CardBack() {
   return (
     <div className="w-[112px] h-[158px] rounded-2xl bg-[#14231d] border-2 border-[#d3fa74]/40 shadow-xl flex items-center justify-center p-2 relative select-none">
@@ -61,6 +55,32 @@ function CardBack() {
       </div>
     </div>
   );
+}
+
+// ฟังก์ชันคำนวณตำแหน่งมาตรฐาน WSOP ตามจำนวนผู้เล่น (2-8 คน)
+function getWSOPPosition(mySeat: number, dealerSeat: number, totalPlayers: number) {
+  if (totalPlayers === 2) {
+    return mySeat === dealerSeat ? 'BTN / SB' : 'BB';
+  }
+  const offset = (mySeat - dealerSeat + totalPlayers) % totalPlayers;
+  const positions8 = ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'LJ', 'HJ', 'CO'];
+  const positions7 = ['BTN', 'SB', 'BB', 'UTG', 'LJ', 'HJ', 'CO'];
+  const positions6 = ['BTN', 'SB', 'BB', 'UTG', 'HJ', 'CO'];
+  const positions5 = ['BTN', 'SB', 'BB', 'UTG', 'CO'];
+  const positions4 = ['BTN', 'SB', 'BB', 'CO'];
+  const positions3 = ['BTN', 'SB', 'BB'];
+
+  const tableMap: Record<number, string[]> = {
+    8: positions8,
+    7: positions7,
+    6: positions6,
+    5: positions5,
+    4: positions4,
+    3: positions3,
+  };
+
+  const list = tableMap[totalPlayers] || positions8;
+  return list[offset] || 'BTN';
 }
 
 export default function Player() {
@@ -126,7 +146,18 @@ export default function Player() {
 
   const me = state?.players?.find((p: any) => p.id === priv?.id);
   const myTurn = !!priv?.turn && !!me && !me.folded && !me.allIn && me.chips > 0;
-  const call = Math.max(0, (state?.currentBet || 0) - (me?.bet || 0));
+  const currentBet = state?.currentBet || 0;
+  const myBet = me?.bet || 0;
+  const call = Math.max(0, currentBet - myBet);
+  const bb = state?.settings?.bigBlind || 20;
+  const sb = state?.settings?.smallBlind || 10;
+  const pot = state?.pot || 0;
+
+  const minRaise = (state?.currentBet || 0) + (state?.minimumRaise || bb);
+  const maxRaise = Math.max(myBet + (me?.chips || 0), (state?.currentBet || 0) + bb);
+
+  // คำนวณตำแหน่ง WSOP
+  const myPosition = me && state?.players ? getWSOPPosition(me.seat, state.dealer, state.players.length) : 'BTN';
 
   function join() {
     setError('');
@@ -163,7 +194,11 @@ export default function Player() {
     setPeek(false);
   }
 
-  // หน้าจอตอนยังไม่ได้เข้าห้อง
+  // ปรับชิปเพิ่ม/ลดทีละ 10
+  const adjustAmount = (delta: number) => {
+    setAmount((prev) => Math.min(maxRaise, Math.max(minRaise, prev + delta)));
+  };
+
   if (!joined || !me) {
     return (
       <main className="min-h-screen grid place-items-center p-5 bg-[#0a0c0a] text-white">
@@ -211,38 +246,40 @@ export default function Player() {
           <button onClick={join} className="btn-primary rounded-xl w-full py-4 mt-6 font-bold">
             Join table ↗
           </button>
-          <div className="text-center text-[10px] text-[#596157] mt-4">UP TO 8 PLAYERS · PRIVATE HANDS</div>
+          <div className="text-center text-[10px] text-[#596157] mt-4">UP TO 8 PLAYERS · WSOP RULES</div>
         </div>
       </main>
     );
   }
 
-  // หน้าจอผู้เล่น (ตัดโต๊ะกลางออกทั้งหมด)
   return (
-    <main className="min-h-screen max-w-md mx-auto px-5 pt-6 pb-8 flex flex-col justify-between bg-[#080c09] text-white">
-      {/* ส่วนบน: ข้อมูลโต๊ะ และ ชิปของผู้เล่น */}
+    <main className="min-h-screen max-w-md mx-auto px-5 pt-6 pb-8 flex flex-col justify-between bg-[#080c09] text-white select-none">
+      {/* Header: ชื่อ, ตำแหน่ง WSOP, ชิป และ BB */}
       <header className="flex justify-between items-center bg-[#101712] border border-white/10 p-4 rounded-2xl">
         <div>
           <div className="text-[10px] tracking-[.22em] text-[#8d9589]">RIVER ROOM</div>
-          <div className="mono text-sm text-[#d3fa74] mt-0.5">TABLE {room}</div>
+          <div className="mono text-sm text-[#d3fa74] mt-0.5 flex items-center gap-2">
+            TABLE {room}
+            {/* แสดงตำแหน่ง WSOP เช่น BTN, UTG, CO */}
+            <span className="px-2 py-0.5 rounded-full bg-zinc-700 text-white font-extrabold text-[10px] border border-zinc-500 shadow">
+              {myPosition}
+            </span>
+          </div>
         </div>
-        <div className="text-right">
+        <div className="text-right flex flex-col items-end">
           <div className="text-[10px] text-[#8d9589] uppercase tracking-wider">YOUR STACK</div>
-          <div className="mt-0.5">
+          <div className="mt-0.5 flex items-center gap-1">
             <Chip className="text-xl md:text-2xl">{me.chips}</Chip>
           </div>
+          {/* แสดงเป็น BB */}
+          <span className="mono text-xs text-[#d3fa74]/80 font-semibold">({(me.chips / bb).toFixed(1)} BB)</span>
         </div>
       </header>
 
-      {/* ข้อมูลสถานะของผู้เล่น */}
-      <div className="flex justify-between items-center mt-4 px-1">
+      {/* ข้อมูลสถานะและเวลานับถอยหลัง */}
+      <div className="flex justify-between items-center mt-3 px-1">
         <div>
-          <div className="text-sm font-bold text-white flex items-center gap-1.5">
-            {me.name}
-            <span className="text-xs text-[#d3fa74]">
-              {me.dealer ? '· (D)' : me.smallBlind ? '· (SB)' : me.bigBlind ? '· (BB)' : ''}
-            </span>
-          </div>
+          <div className="text-sm font-bold text-white">{me.name}</div>
           <div className="text-xs text-[#657063] mt-0.5 font-medium">
             {me.folded
               ? 'FOLDED'
@@ -256,14 +293,14 @@ export default function Player() {
           </div>
         </div>
 
-        {myTurn && (
+        {myTurn && priv?.deadline && (
           <div className={`mono text-2xl font-black ${seconds < 8 ? 'text-[#ff8d73] animate-pulse' : 'text-[#d3fa74]'}`}>
             {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
           </div>
         )}
       </div>
 
-      {/* ส่วนกลาง: ไพ่ลับ 2 ใบ (แตะหรือสไลด์เพื่อแอบดู) */}
+      {/* ส่วนกลาง: ไพ่ลับ 2 ใบ */}
       <div className="my-auto rounded-3xl border border-[#2d352e] bg-[#131914] p-5 shadow-2xl">
         <div className="flex justify-between items-center">
           <div>
@@ -279,7 +316,7 @@ export default function Player() {
         </div>
 
         <div
-          className="h-[190px] relative flex items-center justify-center mt-3 select-none touch-none cursor-pointer"
+          className="h-[185px] relative flex items-center justify-center mt-3 select-none touch-none cursor-pointer"
           onPointerDown={revealHold}
           onPointerUp={revealEnd}
           onPointerCancel={revealEnd}
@@ -305,67 +342,141 @@ export default function Player() {
         </div>
       </div>
 
-      {/* ส่วนล่าง: แผง Action ควบคุมการเล่น */}
-      <section className="mt-4">
+      {/* แผงควบคุม Action */}
+      <section className="mt-3">
         {myTurn ? (
           <>
             <div className="flex justify-between items-center text-xs text-[#9ca398] mb-2 px-1">
               <span>
-                TO CALL: <Chip className="text-sm text-white ml-1">{call}</Chip>
+                TO CALL: <Chip className="text-sm text-white ml-1">{call}</Chip>{' '}
+                <span className="mono text-[10px] text-white/50">({(call / bb).toFixed(1)} BB)</span>
               </span>
               <span>
-                BLINDS {state.settings.smallBlind}/{state.settings.bigBlind}
+                POT: <Chip className="text-sm">{pot}</Chip>
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => action('fold')} className="glass py-4 rounded-2xl text-sm font-bold text-red-300 bg-red-950/40 border-red-500/30 active:scale-95 transition-transform">
+              <button onClick={() => action('fold')} className="glass py-3.5 rounded-2xl text-sm font-bold text-red-300 bg-red-950/40 border-red-500/30 active:scale-95 transition-transform">
                 Fold
               </button>
               {call === 0 ? (
-                <button onClick={() => action('check')} className="glass py-4 rounded-2xl text-sm font-bold text-white bg-white/10 active:scale-95 transition-transform">
+                <button onClick={() => action('check')} className="glass py-3.5 rounded-2xl text-sm font-bold text-white bg-white/10 active:scale-95 transition-transform">
                   Check
                 </button>
               ) : (
-                <button onClick={() => action('call')} className="btn-primary py-4 rounded-2xl text-sm font-bold active:scale-95 transition-transform flex flex-col items-center justify-center leading-none">
+                <button onClick={() => action('call')} className="btn-primary py-3.5 rounded-2xl text-sm font-bold active:scale-95 transition-transform flex flex-col items-center justify-center leading-none">
                   <span>Call</span>
                   <span className="text-[10px] mt-1">{call.toLocaleString()}</span>
                 </button>
               )}
             </div>
 
-            {/* แถบ Raise */}
-            <div className="mt-3 rounded-2xl border border-[#2d352e] bg-[#111712] p-3.5">
+            {/* แผง Bet / Raise Slider พร้อมปุ่มลัด 1/3, 1/2, 1 Pot หรือ x2, x3, x4 */}
+            <div className="mt-2.5 rounded-2xl border border-[#2d352e] bg-[#111712] p-3">
               <div className="flex justify-between items-center text-xs">
-                <span className="text-[#9b9d92] font-semibold">RAISE TO:</span>
-                <Chip className="text-base">{amount}</Chip>
+                <span className="text-[#9b9d92] font-semibold">{call === 0 ? 'BET TO:' : 'RAISE TO:'}</span>
+                <div className="flex items-center gap-1.5">
+                  <Chip className="text-base">{amount}</Chip>
+                  <span className="mono text-xs text-white/50">({(amount / bb).toFixed(1)} BB)</span>
+                </div>
               </div>
 
-              <input
-                type="range"
-                min={(state?.currentBet || 0) + (state?.minimumRaise || state.settings.bigBlind)}
-                max={Math.max(me.bet + me.chips, (state?.currentBet || 0) + state.settings.bigBlind)}
-                step={state.settings.bigBlind}
-                value={Math.min(amount, Math.max(me.bet + me.chips, (state?.currentBet || 0) + state.settings.bigBlind))}
-                onChange={(e) => setAmount(+e.target.value)}
-                className="w-full mt-3 accent-[#d3fa74]"
-              />
-
-              <div className="grid grid-cols-2 gap-2 mt-2.5">
+              {/* Slider พร้อมปุ่ม -10 และ +10 */}
+              <div className="flex items-center gap-2 mt-2">
                 <button
-                  onClick={() => action('raise', Math.min(amount, me.bet + me.chips))}
-                  disabled={me.chips + me.bet <= state.currentBet}
-                  className="btn-primary py-3 rounded-xl text-sm font-bold disabled:opacity-30 active:scale-95 transition-transform"
+                  type="button"
+                  onClick={() => adjustAmount(-10)}
+                  className="w-10 h-8 rounded-lg bg-white/10 text-white font-bold text-xs hover:bg-white/20 active:scale-90 transition-transform"
                 >
-                  Raise
+                  -10
                 </button>
+                <input
+                  type="range"
+                  min={minRaise}
+                  max={maxRaise}
+                  step={10}
+                  value={Math.min(amount, maxRaise)}
+                  onChange={(e) => setAmount(+e.target.value)}
+                  className="flex-1 accent-[#d3fa74]"
+                />
                 <button
-                  onClick={() => action('allin')}
-                  className="rounded-xl py-3 bg-[#32221f] text-[#ff9f87] border border-[#633a30] text-sm font-bold active:scale-95 transition-transform"
+                  type="button"
+                  onClick={() => adjustAmount(10)}
+                  className="w-10 h-8 rounded-lg bg-white/10 text-white font-bold text-xs hover:bg-white/20 active:scale-90 transition-transform"
                 >
-                  All-in · {Number(me.chips).toLocaleString()}
+                  +10
                 </button>
               </div>
+
+              {/* Quick Presets: ถ้า Bet เปิดรอบ -> 1/3, 1/2, 1 Pot | ถ้า Raise สวน -> x2, x3, x4 */}
+              <div className="grid grid-cols-4 gap-1.5 mt-2.5">
+                {call === 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setAmount(Math.max(minRaise, Math.floor(pot / 3)))}
+                      className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold hover:bg-white/10"
+                    >
+                      1/3 Pot
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAmount(Math.max(minRaise, Math.floor(pot / 2)))}
+                      className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold hover:bg-white/10"
+                    >
+                      1/2 Pot
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAmount(Math.max(minRaise, pot))}
+                      className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold hover:bg-white/10"
+                    >
+                      1 Pot
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setAmount(Math.min(maxRaise, Math.max(minRaise, currentBet * 2)))}
+                      className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold hover:bg-white/10"
+                    >
+                      *2
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAmount(Math.min(maxRaise, Math.max(minRaise, currentBet * 3)))}
+                      className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold hover:bg-white/10"
+                    >
+                      *3
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAmount(Math.min(maxRaise, Math.max(minRaise, currentBet * 4)))}
+                      className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold hover:bg-white/10"
+                    >
+                      *4
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAmount(maxRaise)}
+                  className="py-1.5 rounded-lg bg-purple-950/60 border border-purple-500/40 text-purple-300 text-[10px] font-bold hover:bg-purple-900/60"
+                >
+                  All-in
+                </button>
+              </div>
+
+              {/* ปุ่มยืนยัน Bet / Raise */}
+              <button
+                onClick={() => action('raise', Math.min(amount, me.bet + me.chips))}
+                disabled={me.chips + me.bet <= state.currentBet}
+                className="btn-primary w-full py-3 mt-2 rounded-xl text-sm font-bold disabled:opacity-30 active:scale-95 transition-transform"
+              >
+                {call === 0 ? 'Bet' : 'Raise'} {amount.toLocaleString()}
+              </button>
             </div>
           </>
         ) : (
@@ -374,16 +485,16 @@ export default function Player() {
               ? 'You folded this hand.'
               : me.allIn
               ? 'You are all-in.'
-              : state.status === 'result'
+              : state?.status === 'result'
               ? 'Hand finished. Waiting for next hand.'
-              : state.status === 'lobby'
+              : state?.status === 'lobby'
               ? 'Waiting for the host to deal.'
-              : `${state.players.find((p: any) => p.id === state.turn)?.name || 'Player'} to act…`}
+              : `${state?.players?.find((p: any) => p.id === state?.turn)?.name || 'Player'} to act…`}
           </div>
         )}
       </section>
 
-      <footer className="mt-4 text-center text-[9px] tracking-[.15em] text-[#4f594d]">
+      <footer className="mt-3 text-center text-[9px] tracking-[.15em] text-[#4f594d]">
         YOUR CARDS ARE PRIVATE · TABLE DISPLAY ON BIG SCREEN
       </footer>
     </main>

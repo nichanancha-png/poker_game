@@ -4,7 +4,7 @@ const {Server}=require('socket.io');
 const crypto=require('crypto');
 const {deck,code,nextIndex,bestHand,compare,handName,sidePots,publicRoom}=require('./poker');
 
-const dev=process.env.NODE_ENV!=='production',app=next({dev}),handle=app.getRequestHandler(),rooms=new Map(),TURN_MS=30000;
+const dev=process.env.NODE_ENV!=='production',app=next({dev}),handle=app.getRequestHandler(),rooms=new Map();
 const id=()=>crypto.randomBytes(12).toString('hex');
 
 function emitRoom(io,r){
@@ -15,15 +15,21 @@ function emitRoom(io,r){
   }
 }
 
-function clearTimer(r){if(r.timer)clearTimeout(r.timer);r.timer=null}
+function clearTimer(r){if(r.timer)clearTimeout(r.timer);r.timer=null;r.deadline=null}
 function startClock(io,r){
   clearTimer(r);
   if(!r.turn)return;
-  r.deadline=Date.now()+TURN_MS;
+  // ถ้าโฮสต์ไม่กำหนดเวลาคิด จะไม่รัน Timeout
+  if(!r.settings.hasTimer){
+    r.deadline=null;
+    return;
+  }
+  const turnMs = (r.settings.timerSeconds || 30) * 1000;
+  r.deadline=Date.now()+turnMs;
   r.timer=setTimeout(()=>{
     let p=r.players.find(x=>x.id===r.turn);
     if(p)act(io,r,p.id,{type:p.bet===r.currentBet?'check':'fold'});
-  },TURN_MS);
+  },turnMs);
 }
 
 function activeToAct(r){return r.players.filter(p=>!p.folded&&!p.allIn&&p.chips>0)}
@@ -44,7 +50,6 @@ function act(io,r,pid,a){
   if(!p)return;
   const call=Math.max(0,r.currentBet-p.bet);
   
-  // บันทึก Action ล่าสุดเพื่อส่งไปแสดงบนจอโต๊ะกลาง
   let actAmount = 0;
 
   switch(a.type){
@@ -220,11 +225,13 @@ app.prepare().then(()=>{
       let c;do{c=code()}while(rooms.has(c));
       const smallBlind=Math.max(1,Math.floor(+data.smallBlind||10)),
             bigBlind=Math.max(smallBlind,Math.floor(+data.bigBlind||20)),
-            levelMinutes=Math.max(1,Math.floor(+data.levelMinutes||10));
+            levelMinutes=Math.max(1,Math.floor(+data.levelMinutes||10)),
+            hasTimer=data.hasTimer!==false,
+            timerSeconds=Math.max(5,Math.floor(+data.timerSeconds||30));
       let r={
         code:c,
         mode:data.mode==='tournament'?'tournament':'cash',
-        settings:{smallBlind,bigBlind,levelMinutes},
+        settings:{smallBlind,bigBlind,levelMinutes,hasTimer,timerSeconds},
         baseBlinds:{smallBlind,bigBlind},
         players:[],
         status:'lobby',
@@ -256,7 +263,6 @@ app.prepare().then(()=>{
       let p=r.players.find(x=>x.token===d.token);
       if(!p){
         if(r.status!=='lobby')return cb({error:'เกมเริ่มแล้ว ไม่สามารถเพิ่มผู้เล่นได้'});
-        // แก้ไขเป็นรองรับสูงสุด 8 คน
         if(r.players.length>=8)return cb({error:'ห้องเต็มแล้ว (สูงสุด 8 คน)'});
         p={
           id:id(),
