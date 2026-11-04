@@ -1,0 +1,51 @@
+'use client';
+
+interface CardProps {
+  card?: { r: string; s: string } | null; // r: 'A', 'K', 'T'... / s: '♥', '♦', '♣', '♠'
+  faceDown?: boolean;
+  highlight?: boolean;
+  className?: string;
+}
+
+export function PlayingCard({ card, faceDown = false, highlight = false, className = '' }: CardProps) {
+  // กรณีคว่ำไพ่ (หลังไพ่ลายเรียบ ไม่มีดอก)
+  if (faceDown || !card) {
+    return (
+      <div
+        className={`w-16 h-24 md:w-20 md:h-28 rounded-xl bg-gradient-to-br from-[#1a2e26] via-[#0d1814] to-[#1a2e26] border-2 border-[#d3fa74]/40 shadow-lg relative flex items-center justify-center p-1.5 select-none ${className}`}
+      >
+        <div className="w-full h-full rounded-lg border border-dashed border-[#d3fa74]/20 bg-[#14231d] flex items-center justify-center">
+          <div className="w-6 h-6 rounded-full border border-[#d3fa74]/30 bg-[#1d352b]/50" />
+        </div>
+      </div>
+    );
+  }
+
+  const isRed = card.s === '♥' || card.s === '♦';
+  const rank = card.r === 'T' ? '10' : card.r;
+
+  return (
+    <div
+      className={`w-16 h-24 md:w-20 md:h-28 rounded-xl bg-white shadow-2xl p-1.5 md:p-2 flex flex-col justify-between relative select-none border-2 ${
+        highlight ? 'ring-4 ring-[#d3fa74] border-[#d3fa74]' : 'border-gray-200'
+      } ${isRed ? 'text-red-600' : 'text-neutral-900'} ${className}`}
+    >
+      {/* มุมซ้ายบน */}
+      <div className="flex flex-col items-center leading-none self-start">
+        <span className="font-black text-sm md:text-base tracking-tighter">{rank}</span>
+        <span className="text-xs md:text-sm">{card.s}</span>
+      </div>
+
+      {/* ดอกตรงกลางขนาดใหญ่ */}
+      <div className="absolute inset-0 flex items-center justify-center text-3xl md:text-4xl pointer-events-none drop-shadow-sm opacity-90">
+        {card.s}
+      </div>
+
+      {/* มุมขวาล่าง (กลับหัว) */}
+      <div className="flex flex-col items-center leading-none self-end rotate-180">
+        <span className="font-black text-sm md:text-base tracking-tighter">{rank}</span>
+        <span className="text-xs md:text-sm">{card.s}</span>
+      </div>
+    </div>
+  );
+}

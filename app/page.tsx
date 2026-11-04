@@ -100,3 +100,44 @@ export default function Home() {
     </main>
   );
 }
+// 1. เพิ่ม State เก็บ action ล่าสุด
+const [lastAction, setLastAction] = useState<{ playerId: string; text: string; type: string } | null>(null);
+
+// 2. ฟัง Event จาก socket เมื่อมีคนกด action
+useEffect(() => {
+  const socket = getSocket();
+  socket.on('player:acted', ({ playerId, action, amount }) => {
+    let text = action.toUpperCase();
+    if (action === 'call' || action === 'raise' || action === 'bet') {
+      text = `${action.toUpperCase()} ${amount?.toLocaleString() || ''}`;
+    }
+    setLastAction({ playerId, text, type: action });
+  });
+  return () => { socket.off('player:acted'); };
+}, []);
+
+// 3. นำไปเรนเดอร์เหนือที่นั่งของผู้เล่นคนนั้น
+{players.map((p) => {
+  const isCurrentAction = lastAction?.playerId === p.id;
+
+  return (
+    <div key={p.id} className="relative">
+      {/* Avatar / กล่องผู้เล่น */}
+
+      {/* ป้าย Action ลอยเด่นขึ้นมา */}
+      {isCurrentAction && (
+        <div className="absolute -top-10 left-1/2 -translate-x-1/2 z-20 animate-bounce">
+          <span className={`px-3 py-1 rounded-full text-xs md:text-sm font-extrabold shadow-lg border ${
+            lastAction.type === 'fold' 
+              ? 'bg-red-950/90 text-red-400 border-red-500' 
+              : lastAction.type === 'raise' 
+              ? 'bg-amber-950/90 text-amber-300 border-amber-400' 
+              : 'bg-[#14281e] text-[#d3fa74] border-[#d3fa74]'
+          }`}>
+            {lastAction.text}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+})}
