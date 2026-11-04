@@ -1,11 +1,7 @@
 'use client';
 
+export const dynamic = 'force-dynamic';
 
-// เพิ่มบรรทัดนี้ครับ
-export const dynamic = 'force-dynamic'; 
-
-import { useEffect, useState } from 'react';
-// ... โค้ดที่เหลือเหมือนเดิม
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
@@ -109,7 +105,6 @@ export default function Host() {
     ? `${location.origin}/play/${room}`
     : '';
 
-  // ใช้ :any ตรงนี้ ป้องกัน SWC สับสนกับ JSX tag
   const reveal: any = new Map((state.showdown || []).map((x: any) => [x.id, x]));
   const isBest = (card: any, hand: any[]) => !!card && hand?.some((c: any) => c.r === card.r && c.s === card.s);
   const lastAction = state.lastAction;
