@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { getSocket } from '../../../lib/socket';
 
-// 🪙 Component แสดงชิปพร้อมไอคอน
+// 🪙 Component ชิป
 function Chip({ children, className = '' }: { children: any; className?: string }) {
   return (
     <span className={`mono text-[#d3fa74] inline-flex items-center gap-1 font-bold ${className}`}>
@@ -19,8 +19,8 @@ function Chip({ children, className = '' }: { children: any; className?: string 
   );
 }
 
-// 🎴 Component ไพ่ดีไซน์ใหม่ (ดอกใหญ่ตรงกลาง + 2 มุมตรงข้าม + หลังไพ่ลายเรียบ)
-function PlayingCard({ card, highlight, faceDown }: { card: any; highlight?: boolean; faceDown?: boolean }) {
+// 🎴 Component ไพ่ (ดอกใหญ่ตรงกลาง, 2 มุมตรงข้าม, หลังไพ่ลายเรียบ)
+function PlayingCard({ card, highlight, faceDown }: { card?: any; highlight?: boolean; faceDown?: boolean }) {
   if (faceDown || !card) {
     return (
       <div
@@ -44,18 +44,15 @@ function PlayingCard({ card, highlight, faceDown }: { card: any; highlight?: boo
         highlight ? 'ring-4 ring-[#d3fa74] border-[#d3fa74]' : 'border-neutral-200'
       } ${isRed ? 'text-red-600' : 'text-neutral-900'}`}
     >
-      {/* มุมซ้ายบน */}
       <div className="flex flex-col items-center leading-none self-start">
         <span className="font-black text-xs md:text-sm tracking-tighter">{rank}</span>
         <span className="text-[10px] md:text-xs leading-none">{card.s}</span>
       </div>
 
-      {/* ดอกตรงกลางขนาดใหญ่ */}
       <div className="absolute inset-0 flex items-center justify-center text-2xl md:text-3xl pointer-events-none drop-shadow-sm opacity-90">
         {card.s}
       </div>
 
-      {/* มุมขวาล่าง (กลับหัว) */}
       <div className="flex flex-col items-center leading-none self-end rotate-180">
         <span className="font-black text-xs md:text-sm tracking-tighter">{rank}</span>
         <span className="text-[10px] md:text-xs leading-none">{card.s}</span>
@@ -106,11 +103,9 @@ export default function Host() {
     ? `${location.origin}/play/${room}`
     : '';
 
-  // แก้ไขปัญหา Type error
-  const reveal = new Map<string, any>((state.showdown || []).map((x: any) => [x.id, x]));
+  // ใช้ :any ตรงนี้ ป้องกัน SWC สับสนกับ JSX tag
+  const reveal: any = new Map((state.showdown || []).map((x: any) => [x.id, x]));
   const isBest = (card: any, hand: any[]) => !!card && hand?.some((c: any) => c.r === card.r && c.s === card.s);
-
-  // ดึง Action ล่าสุด
   const lastAction = state.lastAction;
 
   return (
@@ -130,7 +125,6 @@ export default function Host() {
       </header>
 
       <div className="mt-7 flex-1 grid xl:grid-cols-[1fr_290px] gap-5 min-h-0">
-        {/* โต๊ะโป๊กเกอร์ตรงกลาง */}
         <section className="glass rounded-3xl p-4 md:p-7 flex flex-col min-h-[630px]">
           <div className="flex justify-between text-xs text-[#9ca298]">
             <span>
@@ -147,7 +141,6 @@ export default function Host() {
                 RIVER ROOM · TEXAS HOLD’EM (MAX 8)
               </div>
 
-              {/* ไพ่กองกลาง 5 ใบ และ Pot */}
               <div className="text-center z-10">
                 <div className="text-[10px] tracking-[.25em] text-white/55 mb-3">
                   {state.status === 'lobby' ? 'WAITING FOR PLAYERS' : 'COMMUNITY CARDS'}
@@ -180,15 +173,12 @@ export default function Host() {
                 </div>
               </div>
 
-              {/* ผู้เล่นสูงสุด 8 คนรอบโต๊ะ */}
               {players.map((p: any, i: number) => {
                 let n = players.length;
                 let angle = (i / n) * Math.PI * 2 - Math.PI / 2;
                 let x = 50 + Math.cos(angle) * 43;
                 let y = 50 + Math.sin(angle) * 40;
                 let sd: any = reveal.get(p.id);
-
-                // เช็คว่าเป็นคนที่เพิ่งทำ Action หรือไม่
                 const isLastActor = lastAction?.playerId === p.id;
 
                 return (
@@ -197,7 +187,6 @@ export default function Host() {
                     className="absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-300"
                     style={{ left: `${x}%`, top: `${y}%` }}
                   >
-                    {/* ป้าย Action ลอยขึ้นเหนือผู้เล่น */}
                     {isLastActor && (
                       <div className="absolute -top-8 left-1/2 -translate-x-1/2 z-30 whitespace-nowrap animate-bounce">
                         <span
@@ -216,7 +205,6 @@ export default function Host() {
                       </div>
                     )}
 
-                    {/* กล่องที่นั่งผู้เล่น */}
                     <div
                       className={`rounded-xl border px-2 py-1.5 md:px-2.5 md:py-2 min-w-[78px] md:min-w-[105px] text-center backdrop-blur transition-all ${
                         state.turn === p.id
@@ -242,7 +230,6 @@ export default function Host() {
                         </div>
                       )}
 
-                      {/* ไพ่เปิดตอน Showdown */}
                       {sd && (
                         <div className="flex gap-1 justify-center mt-2">
                           <PlayingCard card={sd.hole?.[0]} highlight={isBest(sd.hole?.[0], sd.hand)} />
@@ -258,7 +245,6 @@ export default function Host() {
           </div>
         </section>
 
-        {/* แถบด้านขวา (Room Code / รายชื่อ / ปุ่มควบคุม) */}
         <aside className="flex flex-col gap-4">
           <div className="glass rounded-3xl p-5">
             <div className="text-xs uppercase tracking-[.2em] text-[#9b9d92]">Join this table</div>
@@ -327,3 +313,12 @@ export default function Host() {
             )}
           </div>
         </aside>
+      </div>
+
+      <footer className="mt-5 text-[10px] text-[#555e53] flex justify-between">
+        <span>PRIVATE ROOM · MAX 8 PLAYERS · WSOP RULES</span>
+        <span>{state.hostConnected ? 'HOST CONNECTED' : 'RECONNECTING'}</span>
+      </footer>
+    </main>
+  );
+}
