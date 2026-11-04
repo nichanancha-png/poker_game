@@ -57,7 +57,6 @@ function CardBack() {
   );
 }
 
-// ฟังก์ชันคำนวณตำแหน่งมาตรฐาน WSOP ตามจำนวนผู้เล่น (2-8 คน)
 function getWSOPPosition(mySeat: number, dealerSeat: number, totalPlayers: number) {
   if (totalPlayers === 2) {
     return mySeat === dealerSeat ? 'BTN / SB' : 'BB';
@@ -104,13 +103,15 @@ export default function Player() {
     socketRef.current = s;
     const storageKey = 'river-room:' + room;
     token.current = localStorage.getItem(storageKey) || '';
+    const savedName = localStorage.getItem(storageKey + ':name') || '';
+    if (savedName) setName(savedName);
 
     function onConnect() {
       const t = localStorage.getItem(storageKey);
       if (t) {
         s.emit(
           'room:join',
-          { code: room, token: t, name: localStorage.getItem(storageKey + ':name') || 'Player' },
+          { code: room, token: t, name: savedName || 'Player' },
           (res: any) => {
             if (res?.ok) {
               setJoined(true);
@@ -124,12 +125,22 @@ export default function Player() {
     s.on('connect', onConnect);
     s.on('room:state', setState);
     s.on('player:private', setPriv);
+
+    // 🔥 ดักจับเมื่อผู้เล่นชิปหมด (Busted) ให้เด้งกลับไปหน้า Buy-in ซื้อชิปใหม่
+    s.on('player:busted', (data: any) => {
+      localStorage.removeItem(storageKey);
+      token.current = '';
+      setJoined(false);
+      setError(data.message || 'ชิปหมดแล้ว! กรุณาเติมชิปเพื่อเข้าเล่นใหม่');
+    });
+
     if (s.connected) onConnect();
 
     return () => {
       s.off('connect', onConnect);
       s.off('room:state', setState);
       s.off('player:private', setPriv);
+      s.off('player:busted');
     };
   }, [room]);
 
@@ -150,13 +161,11 @@ export default function Player() {
   const myBet = me?.bet || 0;
   const call = Math.max(0, currentBet - myBet);
   const bb = state?.settings?.bigBlind || 20;
-  const sb = state?.settings?.smallBlind || 10;
   const pot = state?.pot || 0;
 
   const minRaise = (state?.currentBet || 0) + (state?.minimumRaise || bb);
   const maxRaise = Math.max(myBet + (me?.chips || 0), (state?.currentBet || 0) + bb);
 
-  // คำนวณตำแหน่ง WSOP
   const myPosition = me && state?.players ? getWSOPPosition(me.seat, state.dealer, state.players.length) : 'BTN';
 
   function join() {
@@ -194,11 +203,11 @@ export default function Player() {
     setPeek(false);
   }
 
-  // ปรับชิปเพิ่ม/ลดทีละ 10
   const adjustAmount = (delta: number) => {
     setAmount((prev) => Math.min(maxRaise, Math.max(minRaise, prev + delta)));
   };
 
+  // 1. หน้าจอตอนยังไม่เข้าห้อง หรือ ชิปหมดแล้วกลับมาซื้อชิปใหม่
   if (!joined || !me) {
     return (
       <main className="min-h-screen grid place-items-center p-5 bg-[#0a0c0a] text-white">
@@ -241,7 +250,7 @@ export default function Player() {
             </div>
           </label>
 
-          {error && <div className="text-sm text-[#ff9988] mt-4">{error}</div>}
+          {error && <div className="text-sm text-[#ff9988] mt-4 p-3 bg-red-950/40 border border-red-500/30 rounded-xl">{error}</div>}
 
           <button onClick={join} className="btn-primary rounded-xl w-full py-4 mt-6 font-bold">
             Join table ↗
@@ -252,15 +261,14 @@ export default function Player() {
     );
   }
 
+  // 2. หน้าจอมือถือขณะเล่น
   return (
     <main className="min-h-screen max-w-md mx-auto px-5 pt-6 pb-8 flex flex-col justify-between bg-[#080c09] text-white select-none">
-      {/* Header: ชื่อ, ตำแหน่ง WSOP, ชิป และ BB */}
       <header className="flex justify-between items-center bg-[#101712] border border-white/10 p-4 rounded-2xl">
         <div>
           <div className="text-[10px] tracking-[.22em] text-[#8d9589]">RIVER ROOM</div>
           <div className="mono text-sm text-[#d3fa74] mt-0.5 flex items-center gap-2">
             TABLE {room}
-            {/* แสดงตำแหน่ง WSOP เช่น BTN, UTG, CO */}
             <span className="px-2 py-0.5 rounded-full bg-zinc-700 text-white font-extrabold text-[10px] border border-zinc-500 shadow">
               {myPosition}
             </span>
@@ -271,18 +279,16 @@ export default function Player() {
           <div className="mt-0.5 flex items-center gap-1">
             <Chip className="text-xl md:text-2xl">{me.chips}</Chip>
           </div>
-          {/* แสดงเป็น BB */}
           <span className="mono text-xs text-[#d3fa74]/80 font-semibold">({(me.chips / bb).toFixed(1)} BB)</span>
         </div>
       </header>
 
-      {/* ข้อมูลสถานะและเวลานับถอยหลัง */}
       <div className="flex justify-between items-center mt-3 px-1">
         <div>
           <div className="text-sm font-bold text-white">{me.name}</div>
           <div className="text-xs text-[#657063] mt-0.5 font-medium">
             {me.folded
-              ? 'FOLDED'
+              ? 'FOLDED (WAITING FOR NEXT HAND)'
               : me.allIn
               ? 'ALL IN'
               : myTurn
@@ -300,7 +306,6 @@ export default function Player() {
         )}
       </div>
 
-      {/* ส่วนกลาง: ไพ่ลับ 2 ใบ */}
       <div className="my-auto rounded-3xl border border-[#2d352e] bg-[#131914] p-5 shadow-2xl">
         <div className="flex justify-between items-center">
           <div>
@@ -342,7 +347,6 @@ export default function Player() {
         </div>
       </div>
 
-      {/* แผงควบคุม Action */}
       <section className="mt-3">
         {myTurn ? (
           <>
@@ -372,7 +376,6 @@ export default function Player() {
               )}
             </div>
 
-            {/* แผง Bet / Raise Slider พร้อมปุ่มลัด 1/3, 1/2, 1 Pot หรือ x2, x3, x4 */}
             <div className="mt-2.5 rounded-2xl border border-[#2d352e] bg-[#111712] p-3">
               <div className="flex justify-between items-center text-xs">
                 <span className="text-[#9b9d92] font-semibold">{call === 0 ? 'BET TO:' : 'RAISE TO:'}</span>
@@ -382,7 +385,6 @@ export default function Player() {
                 </div>
               </div>
 
-              {/* Slider พร้อมปุ่ม -10 และ +10 */}
               <div className="flex items-center gap-2 mt-2">
                 <button
                   type="button"
@@ -409,7 +411,6 @@ export default function Player() {
                 </button>
               </div>
 
-              {/* Quick Presets: ถ้า Bet เปิดรอบ -> 1/3, 1/2, 1 Pot | ถ้า Raise สวน -> x2, x3, x4 */}
               <div className="grid grid-cols-4 gap-1.5 mt-2.5">
                 {call === 0 ? (
                   <>
@@ -469,7 +470,6 @@ export default function Player() {
                 </button>
               </div>
 
-              {/* ปุ่มยืนยัน Bet / Raise */}
               <button
                 onClick={() => action('raise', Math.min(amount, me.bet + me.chips))}
                 disabled={me.chips + me.bet <= state.currentBet}
@@ -482,7 +482,7 @@ export default function Player() {
         ) : (
           <div className="rounded-2xl border border-[#2a322b] bg-[#111712] p-4 text-xs text-[#8f978c] text-center">
             {me.folded
-              ? 'You folded this hand.'
+              ? 'You are folded. Waiting for next hand…'
               : me.allIn
               ? 'You are all-in.'
               : state?.status === 'result'

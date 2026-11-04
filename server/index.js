@@ -19,7 +19,6 @@ function clearTimer(r){if(r.timer)clearTimeout(r.timer);r.timer=null;r.deadline=
 function startClock(io,r){
   clearTimer(r);
   if(!r.turn)return;
-  // ถ้าโฮสต์ไม่กำหนดเวลาคิด จะไม่รัน Timeout
   if(!r.settings.hasTimer){
     r.deadline=null;
     return;
@@ -49,7 +48,6 @@ function act(io,r,pid,a){
   let p=r.players.find(x=>x.id===pid);
   if(!p)return;
   const call=Math.max(0,r.currentBet-p.bet);
-  
   let actAmount = 0;
 
   switch(a.type){
@@ -177,9 +175,34 @@ function showdown(io,r){
   revealNext();
 }
 
+// 🔥 ระบบคัดคนชิปหมดออกจากโต๊ะ เพื่อให้ไป Rebuy ซื้อชิปใหม่
+function cleanBustedPlayers(io, r) {
+  const busted = r.players.filter(p => p.chips <= 0);
+  for (const p of busted) {
+    if (p.socketId) {
+      io.to(p.socketId).emit('player:busted', { message: 'ชิปหมดแล้ว! กรุณาเลือกจำนวนชิปเพื่อเข้าเล่นใหม่' });
+    }
+  }
+  if (busted.length > 0) {
+    r.players = r.players.filter(p => p.chips > 0);
+    r.players.forEach((p, idx) => { p.seat = idx; });
+    if (r.dealer >= r.players.length) r.dealer = 0;
+  }
+}
+
 function beginHand(io,r){
-  if(r.players.length<2)return;
   clearTimer(r);
+  cleanBustedPlayers(io, r); // คัดคนชิปหมดออก
+
+  // ถ้าเหลือผู้เล่นที่มีชิปน้อยกว่า 2 คน ให้กลับไปรอที่ Lobby รอคนเข้ามาใหม่
+  if (r.players.length < 2) {
+    r.status = 'lobby';
+    r.street = 'lobby';
+    r.turn = null;
+    emitRoom(io, r);
+    return;
+  }
+
   r.lastAction=null;
   r.status='playing';
   r.results=[];
@@ -189,20 +212,33 @@ function beginHand(io,r){
   r.currentBet=0;
   r.minimumRaise=r.settings.bigBlind;
   r.lastAggressor=null;
-  r.players.forEach(p=>{p.hole=[r.deck.pop(),r.deck.pop()];p.bet=0;p.committed=0;p.folded=false;p.allIn=false;p.acted=false;p.best=null});
-  let eligible=r.players.filter(p=>p.chips>0);
-  if(eligible.length<2){r.status='lobby';return}
-  if(r.dealer<0)r.dealer=0;
-  else r.dealer=nextIndex(r.players,r.dealer,p=>p.chips>0);
-  let live=r.players.map((p,i)=>p.chips>0?i:-1).filter(i=>i>=0),d=r.dealer;
-  let sb=live.length===2?d:nextIndex(r.players,d,p=>p.chips>0),bb=nextIndex(r.players,sb,p=>p.chips>0);
+
+  r.players.forEach(p=>{
+    p.hole=[r.deck.pop(),r.deck.pop()];
+    p.bet=0;
+    p.committed=0;
+    p.folded=false;
+    p.allIn=false;
+    p.acted=false;
+    p.best=null;
+  });
+
+  if (r.dealer < 0) r.dealer = 0;
+  else r.dealer = (r.dealer + 1) % r.players.length;
+
+  let d = r.dealer;
+  let sb = r.players.length === 2 ? d : (d + 1) % r.players.length;
+  let bb = r.players.length === 2 ? (d + 1) % r.players.length : (d + 2) % r.players.length;
+
   r.sbSeat=sb;
   r.bbSeat=bb;
   pay(r,r.players[sb],r.settings.smallBlind);
   pay(r,r.players[bb],r.settings.bigBlind);
   r.currentBet=Math.max(r.players[sb].bet,r.players[bb].bet);
-  let first=nextIndex(r.players,bb,p=>canAct(r,p));
-  setTurn(io,r,first<0?bb:first-1);
+
+  let first = (bb + 1) % r.players.length;
+  let firstIdx = nextIndex(r.players, first - 1, p => canAct(r, p));
+  setTurn(io, r, firstIdx < 0 ? bb : firstIdx - 1);
   emitRoom(io,r);
 }
 
@@ -257,13 +293,19 @@ app.prepare().then(()=>{
       emitRoom(io,r);
     });
 
+    // 🔥 อนุญาตให้เข้าห้องได้ตลอดเวลา แม้เกมจะเริ่มไปแล้ว
     s.on('room:join',(d,cb)=>{
       let r=rooms.get(String(d.code||'').toUpperCase());
       if(!r)return cb({error:'ไม่พบห้องนี้'});
-      let p=r.players.find(x=>x.token===d.token);
+
+      let p = r.players.find(x => x.token === d.token);
+
       if(!p){
-        if(r.status!=='lobby')return cb({error:'เกมเริ่มแล้ว ไม่สามารถเพิ่มผู้เล่นได้'});
-        if(r.players.length>=8)return cb({error:'ห้องเต็มแล้ว (สูงสุด 8 คน)'});
+        if(r.players.length >= 8) return cb({error:'ห้องเต็มแล้ว (สูงสุด 8 คน)'});
+        
+        // ถ้าเข้ามาระหว่างเกมกำลังเล่นอยู่ จะหมอบไว้ก่อนและรอเล่นรอบถัดไป
+        const isMidGame = r.status !== 'lobby';
+
         p={
           id:id(),
           token:id(),
@@ -272,14 +314,21 @@ app.prepare().then(()=>{
           seat:r.players.length,
           bet:0,
           committed:0,
-          folded:false,
+          folded:isMidGame,
           allIn:false,
-          acted:false,
+          acted:isMidGame,
           hole:[],
           connected:true
         };
         r.players.push(p);
+      } else {
+        // หากผู้เล่นเดิมเติมชิปเพิ่ม
+        if (p.chips <= 0 && d.chips) {
+          p.chips = Math.max(100, Math.min(1000000, +d.chips));
+          p.folded = r.status !== 'lobby';
+        }
       }
+
       p.socketId=s.id;
       p.connected=true;
       s.join(r.code);
