@@ -20,38 +20,38 @@ function Chip({ children, className = '' }: { children: any; className?: string 
   );
 }
 
-function Card({ card }: { card: any }) {
+function Card({ card, className = '' }: { card: any; className?: string }) {
   let red = card?.s === '♥' || card?.s === '♦';
   let r = card?.r === 'T' ? '10' : card?.r;
 
   return (
     <div
-      className={`w-[112px] h-[158px] bg-white rounded-2xl shadow-2xl p-2.5 flex flex-col justify-between relative select-none border-2 border-neutral-200 ${
+      className={`w-[116px] h-[162px] bg-white rounded-2xl shadow-2xl p-2.5 flex flex-col justify-between relative select-none border-2 border-neutral-200 ${
         red ? 'text-red-600' : 'text-neutral-900'
-      }`}
+      } ${className}`}
     >
       <div className="flex flex-col items-center leading-none self-start">
-        <span className="font-black text-xl tracking-tighter">{r}</span>
-        <span className="text-xs leading-none mt-0.5">{card?.s}</span>
+        <span className="font-black text-2xl tracking-tighter">{r}</span>
+        <span className="text-sm leading-none mt-0.5">{card?.s}</span>
       </div>
 
-      <div className="absolute inset-0 flex items-center justify-center text-5xl pointer-events-none drop-shadow-sm opacity-90">
+      <div className="absolute inset-0 flex items-center justify-center text-6xl pointer-events-none drop-shadow-sm opacity-90">
         {card?.s}
       </div>
 
       <div className="flex flex-col items-center leading-none self-end rotate-180">
-        <span className="font-black text-xl tracking-tighter">{r}</span>
-        <span className="text-xs leading-none mt-0.5">{card?.s}</span>
+        <span className="font-black text-2xl tracking-tighter">{r}</span>
+        <span className="text-sm leading-none mt-0.5">{card?.s}</span>
       </div>
     </div>
   );
 }
 
-function CardBack() {
+function CardBack({ className = '' }: { className?: string }) {
   return (
-    <div className="w-[112px] h-[158px] rounded-2xl bg-[#14231d] border-2 border-[#d3fa74]/40 shadow-xl flex items-center justify-center p-2 relative select-none">
+    <div className={`w-[116px] h-[162px] rounded-2xl bg-[#14231d] border-2 border-[#d3fa74]/40 shadow-xl flex items-center justify-center p-2 relative select-none ${className}`}>
       <div className="w-full h-full rounded-xl border border-dashed border-[#d3fa74]/20 flex items-center justify-center bg-[#0d1814]">
-        <div className="w-6 h-6 rounded-full border border-[#d3fa74]/30 bg-[#1d352b]/60" />
+        <div className="w-7 h-7 rounded-full border border-[#d3fa74]/30 bg-[#1d352b]/60" />
       </div>
     </div>
   );
@@ -94,6 +94,9 @@ export default function Player() {
   const [amount, setAmount] = useState(40);
   const [seconds, setSeconds] = useState(30);
 
+  // 🔀 เลือกระหว่าง 'focus' (ดูไพ่ตัวเอง) หรือ 'table' (ดูโต๊ะจริง)
+  const [viewMode, setViewMode] = useState<'focus' | 'table'>('focus');
+
   const token = useRef('');
   const socketRef = useRef<any>(null);
   const drag = useRef(false);
@@ -126,7 +129,6 @@ export default function Player() {
     s.on('room:state', setState);
     s.on('player:private', setPriv);
 
-    // 🔥 ดักจับเมื่อผู้เล่นชิปหมด (Busted) ให้เด้งกลับไปหน้า Buy-in ซื้อชิปใหม่
     s.on('player:busted', (data: any) => {
       localStorage.removeItem(storageKey);
       token.current = '';
@@ -155,6 +157,25 @@ export default function Player() {
     return () => clearInterval(t);
   }, [priv?.deadline]);
 
+  // 🏆 โชว์หน้าแชมป์ Tournament
+  if (state?.status === 'champion' && state?.champion) {
+    const isMe = state.champion.id === priv?.id;
+    return (
+      <main className="min-h-screen bg-black flex flex-col items-center justify-center p-6 text-center text-white select-none">
+        <div className="text-7xl animate-bounce">{isMe ? '👑' : '🏆'}</div>
+        <div className="text-xs uppercase tracking-[.4em] text-amber-400 font-extrabold mt-4">
+          TOURNAMENT CONCLUDED
+        </div>
+        <h1 className="text-4xl font-black mt-2 text-white">
+          {isMe ? 'YOU ARE THE CHAMPION!' : `${state.champion.name} WON!`}
+        </h1>
+        <div className="mt-4">
+          <Chip className="text-3xl">{state.champion.chips}</Chip>
+        </div>
+      </main>
+    );
+  }
+
   const me = state?.players?.find((p: any) => p.id === priv?.id);
   const myTurn = !!priv?.turn && !!me && !me.folded && !me.allIn && me.chips > 0;
   const currentBet = state?.currentBet || 0;
@@ -167,6 +188,9 @@ export default function Player() {
   const maxRaise = Math.max(myBet + (me?.chips || 0), (state?.currentBet || 0) + bb);
 
   const myPosition = me && state?.players ? getWSOPPosition(me.seat, state.dealer, state.players.length) : 'BTN';
+
+  // ตรวจสอบว่ามีผู้ชนะในรอบนี้หรือไม่
+  const isRoundWinner = (state?.results || []).some((r: any) => (r.winners || []).includes(me?.id));
 
   function join() {
     setError('');
@@ -207,7 +231,6 @@ export default function Player() {
     setAmount((prev) => Math.min(maxRaise, Math.max(minRaise, prev + delta)));
   };
 
-  // 1. หน้าจอตอนยังไม่เข้าห้อง หรือ ชิปหมดแล้วกลับมาซื้อชิปใหม่
   if (!joined || !me) {
     return (
       <main className="min-h-screen grid place-items-center p-5 bg-[#0a0c0a] text-white">
@@ -261,41 +284,59 @@ export default function Player() {
     );
   }
 
-  // 2. หน้าจอมือถือขณะเล่น
   return (
-    <main className="min-h-screen max-w-md mx-auto px-5 pt-6 pb-8 flex flex-col justify-between bg-[#080c09] text-white select-none">
-      <header className="flex justify-between items-center bg-[#101712] border border-white/10 p-4 rounded-2xl">
+    <main className="min-h-screen max-w-md mx-auto px-4 pt-4 pb-6 flex flex-col justify-between bg-[#080c09] text-white select-none">
+      {/* ส่วนบน: สลับมุมมอง และข้อมูลผู้เล่น */}
+      <header className="flex justify-between items-center bg-[#101712] border border-white/10 p-3 rounded-2xl">
         <div>
-          <div className="text-[10px] tracking-[.22em] text-[#8d9589]">RIVER ROOM</div>
-          <div className="mono text-sm text-[#d3fa74] mt-0.5 flex items-center gap-2">
-            TABLE {room}
-            <span className="px-2 py-0.5 rounded-full bg-zinc-700 text-white font-extrabold text-[10px] border border-zinc-500 shadow">
+          <div className="flex items-center gap-2">
+            <span className="mono text-xs text-[#d3fa74]">TABLE {room}</span>
+            <span className="px-2 py-0.5 rounded-full bg-zinc-700 text-white font-black text-[9px] border border-zinc-500">
               {myPosition}
             </span>
           </div>
-        </div>
-        <div className="text-right flex flex-col items-end">
-          <div className="text-[10px] text-[#8d9589] uppercase tracking-wider">YOUR STACK</div>
-          <div className="mt-0.5 flex items-center gap-1">
-            <Chip className="text-xl md:text-2xl">{me.chips}</Chip>
+          
+          {/* 🔀 ปุ่มสลับมุมมอง */}
+          <div className="flex gap-1 mt-2">
+            <button
+              onClick={() => setViewMode('focus')}
+              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
+                viewMode === 'focus' ? 'bg-[#d3fa74] text-black shadow' : 'bg-white/5 text-white/50'
+              }`}
+            >
+              🎴 Cards View
+            </button>
+            <button
+              onClick={() => setViewMode('table')}
+              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
+                viewMode === 'table' ? 'bg-[#d3fa74] text-black shadow' : 'bg-white/5 text-white/50'
+              }`}
+            >
+              🏟️ Table View
+            </button>
           </div>
-          <span className="mono text-xs text-[#d3fa74]/80 font-semibold">({(me.chips / bb).toFixed(1)} BB)</span>
+        </div>
+
+        <div className="text-right">
+          <div className="text-[10px] text-[#8d9589] uppercase tracking-wider">YOUR STACK</div>
+          <Chip className="text-lg md:text-xl">{me.chips}</Chip>
+          <div className="mono text-[10px] text-[#d3fa74]/80">({(me.chips / bb).toFixed(1)} BB)</div>
         </div>
       </header>
 
-      <div className="flex justify-between items-center mt-3 px-1">
+      {/* บาร์แสดงสถานะ + คนชนะ */}
+      <div className="flex justify-between items-center mt-2 px-1">
         <div>
-          <div className="text-sm font-bold text-white">{me.name}</div>
-          <div className="text-xs text-[#657063] mt-0.5 font-medium">
-            {me.folded
-              ? 'FOLDED (WAITING FOR NEXT HAND)'
-              : me.allIn
-              ? 'ALL IN'
-              : myTurn
-              ? '⚡ YOUR TURN TO ACT'
-              : state?.turn
-              ? 'Waiting for action'
-              : 'Hand complete'}
+          <div className="text-sm font-bold text-white flex items-center gap-1.5">
+            {me.name}
+            {isRoundWinner && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-black font-black text-[10px] animate-bounce">
+                👑 YOU WON!
+              </span>
+            )}
+          </div>
+          <div className="text-xs text-[#657063]">
+            BLINDS: <b className="text-white text-xs">{state?.settings.smallBlind} / {state?.settings.bigBlind}</b>
           </div>
         </div>
 
@@ -306,77 +347,123 @@ export default function Player() {
         )}
       </div>
 
-      <div className="my-auto rounded-3xl border border-[#2d352e] bg-[#131914] p-5 shadow-2xl">
-        <div className="flex justify-between items-center">
-          <div>
-            <div className="text-[10px] tracking-[.2em] text-[#8f978b] uppercase font-bold">YOUR PRIVATE HAND</div>
-            <div className="text-xs text-[#586256] mt-0.5">{peek ? 'Release to hide' : 'Hold / Drag corner to peek'}</div>
+      {/* 🏟️ กรณีเลือก TABLE VIEW (เห็นโต๊ะ ไพ่กลาง และทุกคน) */}
+      {viewMode === 'table' ? (
+        <div className="my-2 rounded-3xl border border-white/10 bg-[#0d1611] p-3 flex flex-col items-center justify-between min-h-[300px]">
+          <div className="text-[10px] tracking-widest text-[#d3fa74] font-bold">COMMUNITY BOARD</div>
+          
+          {/* ไพ่กองกลาง 5 ใบ */}
+          <div className="flex gap-1.5 justify-center mt-2">
+            {(state?.board || []).map((c: any, i: number) => (
+              <div key={i} className={`w-10 h-14 bg-white rounded-lg p-1 text-center font-bold text-xs flex flex-col justify-between shadow ${c.s === '♥' || c.s === '♦' ? 'text-red-600' : 'text-black'}`}>
+                <span className="leading-none text-left">{c.r === 'T' ? '10' : c.r}</span>
+                <span className="text-base">{c.s}</span>
+              </div>
+            ))}
+            {Array.from({ length: 5 - (state?.board?.length || 0) }, (_, i) => (
+              <div key={'empty' + i} className="w-10 h-14 rounded-lg border border-dashed border-white/20 bg-black/20" />
+            ))}
           </div>
-          <button
-            onClick={() => setPeek((v) => !v)}
-            className="text-xs text-[#d3fa74] px-3.5 py-1.5 rounded-xl border border-[#394437] bg-white/5 active:bg-white/10 font-bold"
-          >
-            {peek ? 'Hide' : 'Show'}
-          </button>
+
+          <div className="mt-2 text-center">
+            <span className="text-[9px] uppercase tracking-widest text-white/50">POT</span>
+            <div><Chip className="text-xl">{state?.pot || 0}</Chip></div>
+          </div>
+
+          {/* ไพ่ของเรา (แสดงให้เห็นเลย ไม่ต้องแอบดู) */}
+          <div className="mt-3 flex flex-col items-center">
+            <span className="text-[10px] uppercase tracking-widest text-[#d3fa74] font-bold mb-1">YOUR HOLE CARDS</span>
+            <div className="flex gap-2 justify-center">
+              {priv?.hole?.[0] ? <Card card={priv.hole[0]} className="w-16 h-24 p-1.5 text-base" /> : <CardBack className="w-16 h-24" />}
+              {priv?.hole?.[1] ? <Card card={priv.hole[1]} className="w-16 h-24 p-1.5 text-base" /> : <CardBack className="w-16 h-24" />}
+            </div>
+          </div>
         </div>
+      ) : (
+        /* 🎴 กรณีเลือก CARDS VIEW (ดูไพ่ตัวเองใหญ่ๆ แอบดูได้) */
+        <div className="my-auto rounded-3xl border border-[#2d352e] bg-[#131914] p-4 shadow-2xl">
+          <div className="flex justify-between items-center">
+            <div>
+              <div className="text-[10px] tracking-[.2em] text-[#8f978b] uppercase font-bold">YOUR PRIVATE HAND</div>
+              <div className="text-xs text-[#586256] mt-0.5">{peek ? 'Release to hide' : 'Hold / Drag corner to peek'}</div>
+            </div>
+            <button
+              onClick={() => setPeek((v) => !v)}
+              className="text-xs text-[#d3fa74] px-3.5 py-1.5 rounded-xl border border-[#394437] bg-white/5 active:bg-white/10 font-bold"
+            >
+              {peek ? 'Hide' : 'Show'}
+            </button>
+          </div>
 
-        <div
-          className="h-[185px] relative flex items-center justify-center mt-3 select-none touch-none cursor-pointer"
-          onPointerDown={revealHold}
-          onPointerUp={revealEnd}
-          onPointerCancel={revealEnd}
-          onPointerLeave={() => {
-            if (drag.current) revealEnd();
-          }}
-        >
-          <motion.div
-            animate={{ rotate: peek ? -8 : 0, y: peek ? -10 : 0, x: peek ? -25 : 0 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 22 }}
-            className="absolute -ml-12 z-10"
+          <div
+            className="h-[185px] relative flex items-center justify-center mt-3 select-none touch-none cursor-pointer"
+            onPointerDown={revealHold}
+            onPointerUp={revealEnd}
+            onPointerCancel={revealEnd}
+            onPointerLeave={() => {
+              if (drag.current) revealEnd();
+            }}
           >
-            {peek ? <Card card={priv?.hole?.[0]} /> : <CardBack />}
-          </motion.div>
+            <motion.div
+              animate={{ rotate: peek ? -8 : 0, y: peek ? -10 : 0, x: peek ? -25 : 0 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 22 }}
+              className="absolute -ml-12 z-10"
+            >
+              {peek ? <Card card={priv?.hole?.[0]} /> : <CardBack />}
+            </motion.div>
 
-          <motion.div
-            animate={{ rotate: peek ? 8 : 0, y: peek ? -10 : 0, x: peek ? 25 : 0 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 22 }}
-            className="absolute ml-12"
-          >
-            {peek ? <Card card={priv?.hole?.[1]} /> : <CardBack />}
-          </motion.div>
+            <motion.div
+              animate={{ rotate: peek ? 8 : 0, y: peek ? -10 : 0, x: peek ? 25 : 0 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 22 }}
+              className="absolute ml-12"
+            >
+              {peek ? <Card card={priv?.hole?.[1]} /> : <CardBack />}
+            </motion.div>
+          </div>
         </div>
-      </div>
+      )}
 
-      <section className="mt-3">
+      {/* แผงควบคุม Action */}
+      <section className="mt-2">
         {myTurn ? (
           <>
-            <div className="flex justify-between items-center text-xs text-[#9ca398] mb-2 px-1">
+            <div className="flex justify-between items-center text-xs text-[#9ca398] mb-1.5 px-1">
               <span>
-                TO CALL: <Chip className="text-sm text-white ml-1">{call}</Chip>{' '}
-                <span className="mono text-[10px] text-white/50">({(call / bb).toFixed(1)} BB)</span>
+                TO CALL: <Chip className="text-sm text-white ml-1">{call}</Chip>
               </span>
               <span>
                 POT: <Chip className="text-sm">{pot}</Chip>
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => action('fold')} className="glass py-3.5 rounded-2xl text-sm font-bold text-red-300 bg-red-950/40 border-red-500/30 active:scale-95 transition-transform">
-                Fold
+            {/* 🔥 Smart Fold: ถ้า Check ฟรี จะซ่อน Fold ออก เพื่อกันพลาด */}
+            {call === 0 ? (
+              <button
+                onClick={() => action('check')}
+                className="w-full py-4 rounded-2xl text-base font-black text-white bg-emerald-600 hover:bg-emerald-500 active:scale-95 transition-transform shadow-lg border border-emerald-400/50"
+              >
+                CHECK (FREE)
               </button>
-              {call === 0 ? (
-                <button onClick={() => action('check')} className="glass py-3.5 rounded-2xl text-sm font-bold text-white bg-white/10 active:scale-95 transition-transform">
-                  Check
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => action('fold')}
+                  className="py-3.5 rounded-2xl text-sm font-bold text-red-300 bg-red-950/50 border border-red-500/40 active:scale-95 transition-transform"
+                >
+                  FOLD
                 </button>
-              ) : (
-                <button onClick={() => action('call')} className="btn-primary py-3.5 rounded-2xl text-sm font-bold active:scale-95 transition-transform flex flex-col items-center justify-center leading-none">
-                  <span>Call</span>
+                <button
+                  onClick={() => action('call')}
+                  className="btn-primary py-3.5 rounded-2xl text-sm font-bold active:scale-95 transition-transform flex flex-col items-center justify-center leading-none"
+                >
+                  <span>CALL</span>
                   <span className="text-[10px] mt-1">{call.toLocaleString()}</span>
                 </button>
-              )}
-            </div>
+              </div>
+            )}
 
-            <div className="mt-2.5 rounded-2xl border border-[#2d352e] bg-[#111712] p-3">
+            {/* แถบ Bet/Raise */}
+            <div className="mt-2 rounded-2xl border border-[#2d352e] bg-[#111712] p-2.5">
               <div className="flex justify-between items-center text-xs">
                 <span className="text-[#9b9d92] font-semibold">{call === 0 ? 'BET TO:' : 'RAISE TO:'}</span>
                 <div className="flex items-center gap-1.5">
@@ -385,11 +472,11 @@ export default function Player() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 mt-2">
+              <div className="flex items-center gap-2 mt-1.5">
                 <button
                   type="button"
                   onClick={() => adjustAmount(-10)}
-                  className="w-10 h-8 rounded-lg bg-white/10 text-white font-bold text-xs hover:bg-white/20 active:scale-90 transition-transform"
+                  className="w-10 h-8 rounded-lg bg-white/10 text-white font-bold text-xs active:scale-90"
                 >
                   -10
                 </button>
@@ -405,33 +492,34 @@ export default function Player() {
                 <button
                   type="button"
                   onClick={() => adjustAmount(10)}
-                  className="w-10 h-8 rounded-lg bg-white/10 text-white font-bold text-xs hover:bg-white/20 active:scale-90 transition-transform"
+                  className="w-10 h-8 rounded-lg bg-white/10 text-white font-bold text-xs active:scale-90"
                 >
                   +10
                 </button>
               </div>
 
-              <div className="grid grid-cols-4 gap-1.5 mt-2.5">
+              {/* Presets ลัด */}
+              <div className="grid grid-cols-4 gap-1.5 mt-2">
                 {call === 0 ? (
                   <>
                     <button
                       type="button"
                       onClick={() => setAmount(Math.max(minRaise, Math.floor(pot / 3)))}
-                      className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold hover:bg-white/10"
+                      className="py-1 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold"
                     >
                       1/3 Pot
                     </button>
                     <button
                       type="button"
                       onClick={() => setAmount(Math.max(minRaise, Math.floor(pot / 2)))}
-                      className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold hover:bg-white/10"
+                      className="py-1 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold"
                     >
                       1/2 Pot
                     </button>
                     <button
                       type="button"
                       onClick={() => setAmount(Math.max(minRaise, pot))}
-                      className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold hover:bg-white/10"
+                      className="py-1 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold"
                     >
                       1 Pot
                     </button>
@@ -441,21 +529,21 @@ export default function Player() {
                     <button
                       type="button"
                       onClick={() => setAmount(Math.min(maxRaise, Math.max(minRaise, currentBet * 2)))}
-                      className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold hover:bg-white/10"
+                      className="py-1 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold"
                     >
                       *2
                     </button>
                     <button
                       type="button"
                       onClick={() => setAmount(Math.min(maxRaise, Math.max(minRaise, currentBet * 3)))}
-                      className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold hover:bg-white/10"
+                      className="py-1 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold"
                     >
                       *3
                     </button>
                     <button
                       type="button"
                       onClick={() => setAmount(Math.min(maxRaise, Math.max(minRaise, currentBet * 4)))}
-                      className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold hover:bg-white/10"
+                      className="py-1 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold"
                     >
                       *4
                     </button>
@@ -464,7 +552,7 @@ export default function Player() {
                 <button
                   type="button"
                   onClick={() => setAmount(maxRaise)}
-                  className="py-1.5 rounded-lg bg-purple-950/60 border border-purple-500/40 text-purple-300 text-[10px] font-bold hover:bg-purple-900/60"
+                  className="py-1 rounded-lg bg-purple-950/60 border border-purple-500/40 text-purple-300 text-[10px] font-bold"
                 >
                   All-in
                 </button>
@@ -473,16 +561,16 @@ export default function Player() {
               <button
                 onClick={() => action('raise', Math.min(amount, me.bet + me.chips))}
                 disabled={me.chips + me.bet <= state.currentBet}
-                className="btn-primary w-full py-3 mt-2 rounded-xl text-sm font-bold disabled:opacity-30 active:scale-95 transition-transform"
+                className="btn-primary w-full py-2.5 mt-2 rounded-xl text-sm font-bold disabled:opacity-30 active:scale-95 transition-transform"
               >
                 {call === 0 ? 'Bet' : 'Raise'} {amount.toLocaleString()}
               </button>
             </div>
           </>
         ) : (
-          <div className="rounded-2xl border border-[#2a322b] bg-[#111712] p-4 text-xs text-[#8f978c] text-center">
+          <div className="rounded-2xl border border-[#2a322b] bg-[#111712] p-3 text-xs text-[#8f978c] text-center">
             {me.folded
-              ? 'You are folded. Waiting for next hand…'
+              ? 'You folded. Waiting for next hand…'
               : me.allIn
               ? 'You are all-in.'
               : state?.status === 'result'
@@ -494,8 +582,8 @@ export default function Player() {
         )}
       </section>
 
-      <footer className="mt-3 text-center text-[9px] tracking-[.15em] text-[#4f594d]">
-        YOUR CARDS ARE PRIVATE · TABLE DISPLAY ON BIG SCREEN
+      <footer className="mt-2 text-center text-[9px] tracking-[.15em] text-[#4f594d]">
+        YOUR CARDS ARE PRIVATE · WSOP RULES
       </footer>
     </main>
   );

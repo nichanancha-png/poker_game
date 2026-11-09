@@ -8,7 +8,11 @@ const dev=process.env.NODE_ENV!=='production',app=next({dev}),handle=app.getRequ
 const id=()=>crypto.randomBytes(12).toString('hex');
 
 function emitRoom(io,r){
-  let pub=Object.assign({},publicRoom(r),{lastAction:r.lastAction||null});
+  let pub=Object.assign({},publicRoom(r),{
+    lastAction: r.lastAction || null,
+    champion: r.champion || null,
+    handCount: r.handCount || 0
+  });
   io.to(r.code).emit('room:state',pub);
   for(const p of r.players){
     if(p.socketId)io.to(p.socketId).emit('player:private',{id:p.id,hole:p.hole,turn:r.turn===p.id,deadline:r.deadline});
@@ -195,6 +199,20 @@ function beginHand(io,r){
   
   cleanBustedPlayers(io, r);
 
+  // 🏆 ตรวจสอบ Tournament Champion: ถ้าเหลือผู้เล่นคนเดียวที่มีชิปในโหมดทัวร์นาเมนต์
+  if (r.mode === 'tournament' && (r.handCount || 0) > 0 && r.players.length === 1) {
+    r.status = 'champion';
+    r.street = 'champion';
+    r.champion = {
+      id: r.players[0].id,
+      name: r.players[0].name,
+      chips: r.players[0].chips,
+      hole: r.players[0].hole || []
+    };
+    emitRoom(io, r);
+    return;
+  }
+
   if (r.players.length < 2) {
     r.status = 'lobby';
     r.street = 'lobby';
@@ -203,7 +221,7 @@ function beginHand(io,r){
     return;
   }
 
-  // 🔥 ล้างค่าไพ่ที่เคยเปิดจากรอบที่แล้วออกทั้งหมด 100%
+  r.handCount = (r.handCount || 0) + 1;
   r.revealed = [];
   r.showdown = [];
   r.results = [];
@@ -289,7 +307,9 @@ app.prepare().then(()=>{
         hostConnected:true,
         createdAt:Date.now(),
         startedAt:Date.now(),
-        lastAction:null
+        lastAction:null,
+        handCount:0,
+        champion:null
       };
       rooms.set(c,r);
       s.join(c);
@@ -354,7 +374,7 @@ app.prepare().then(()=>{
 
     s.on('host:next',({code:c})=>{
       let r=rooms.get(c);
-      if(r&&r.hostSocket===s.id&&r.status==='result')nextHand(io,r);
+      if(r&&r.hostSocket===s.id&&(r.status==='result'||r.status==='showdown'))nextHand(io,r);
     });
 
     s.on('player:action',({code:c,action})=>{
