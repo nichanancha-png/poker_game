@@ -93,7 +93,7 @@ export default function Host() {
     return <main className="min-h-screen grid place-items-center text-[#9b9d92]">Connecting to table…</main>;
   }
 
-  // 🏆 แสดงหน้าจอฉลองแชมป์ Tournament ถ้าเหลือคนเดียว
+  // 🏆 หน้าจอฉลองแชมป์ Tournament
   if (state.status === 'champion' && state.champion) {
     return (
       <main className="min-h-screen bg-black flex flex-col items-center justify-center p-6 text-center select-none relative overflow-hidden">
@@ -149,11 +149,8 @@ export default function Host() {
   const potBB = ((state.pot || 0) / bb).toFixed(1);
   const isShowdownPhase = state.status === 'showdown' || state.status === 'result';
 
-  // รายชื่อผู้ชนะรอบนี้
-  const winnerIds: string[] = [];
-  (state.results || []).forEach((r: any) => {
-    if (r.winners) winnerIds.push(...r.winners);
-  });
+  // 🔥 แก้ไข: เลือกเฉพาะผู้ชนะตัวจริงของ Main Pot (Pot 0) เท่านั้น ไม่เอาคนได้เงินทอน Side Pot
+  const mainPotWinners: string[] = state.results?.[0]?.winners || [];
 
   return (
     <main className="min-h-screen p-4 md:p-8 flex flex-col">
@@ -190,6 +187,7 @@ export default function Host() {
                   RIVER ROOM · TEXAS HOLD’EM (MAX 8)
                 </div>
 
+                {/* ไพ่กองกลาง */}
                 <div className="flex gap-2 justify-center">
                   {Array.from({ length: 5 }, (_, i) => (
                     <PlayingCard
@@ -200,6 +198,7 @@ export default function Host() {
                   ))}
                 </div>
 
+                {/* Pot กลาง */}
                 <div className="mt-3 flex flex-col items-center">
                   <div className="text-[10px] tracking-[.2em] text-white/50">
                     {state.sidePots?.length > 1 ? 'MAIN + SIDE POTS' : 'TOTAL POT'}
@@ -209,9 +208,9 @@ export default function Host() {
                     <span className="mono text-sm text-[#d3fa74]/80 font-bold mt-0.5">({potBB} BB)</span>
                   </div>
 
-                  {/* ปรับขนาดตัวหนังสือ Blinds ให้ใหญ่ขึ้นชัดเจน */}
-                  <div className="mt-2.5 px-4 py-1.5 rounded-full bg-black/60 border border-white/15 text-xs md:text-sm text-white font-mono font-bold tracking-wider">
-                    BLINDS: <span className="text-[#d3fa74] text-sm md:text-base">{state.settings.smallBlind}</span> / <span className="text-[#d3fa74] text-sm md:text-base">{state.settings.bigBlind}</span>
+                  {/* ป้าย Blinds ย้ายตำแหน่งให้อยู่ตรงกลางชัดเจน ไม่ชนใคร */}
+                  <div className="mt-2 px-3 py-1 rounded-full bg-black/60 border border-white/15 text-xs text-white font-mono font-bold tracking-wider">
+                    BLINDS: <span className="text-[#d3fa74]">{state.settings.smallBlind}</span> / <span className="text-[#d3fa74]">{state.settings.bigBlind}</span>
                   </div>
 
                   {state.sidePots?.length > 1 && (
@@ -226,6 +225,7 @@ export default function Host() {
                 </div>
               </div>
 
+              {/* ผู้เล่นรอบโต๊ะ */}
               {players.map((p: any, i: number) => {
                 let n = players.length;
                 let angle = (i / n) * Math.PI * 2 - Math.PI / 2;
@@ -234,7 +234,12 @@ export default function Host() {
                 let sd: any = reveal[p.id];
                 const isLastActor = lastAction?.playerId === p.id;
                 const isHeadsUp = players.filter((pl: any) => pl.chips > 0 || !pl.folded).length === 2;
-                const isRoundWinner = isShowdownPhase && winnerIds.includes(p.id);
+                
+                // 🔥 ผู้ชนะคนเดียวของมือนั้น
+                const isRoundWinner = isShowdownPhase && mainPotWinners.includes(p.id);
+
+                // ปรับตำแหน่งป้ายไม่ให้ชน (ถ้าอยู่ครึ่งล่าง ให้ป้ายอยู่ด้านล่างกล่องแทน)
+                const isBottomSeat = y > 60;
 
                 return (
                   <div
@@ -242,17 +247,17 @@ export default function Host() {
                     className="absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-300"
                     style={{ left: `${x}%`, top: `${y}%` }}
                   >
-                    {/* 🏆 ป้ายคนชนะประจำรอบ */}
+                    {/* 🏆 ป้ายคนชนะตัวจริง (Main Pot) ปรับตำแหน่งไม่ให้ชนขอบ */}
                     {isRoundWinner && (
-                      <div className="absolute -top-10 left-1/2 -translate-x-1/2 z-40 whitespace-nowrap animate-bounce">
-                        <span className="px-3 py-1 rounded-full text-xs font-black shadow-[0_0_20px_#f59e0b] bg-amber-500 text-black border-2 border-white flex items-center gap-1">
+                      <div className={`absolute left-1/2 -translate-x-1/2 z-40 whitespace-nowrap animate-bounce ${isBottomSeat ? '-bottom-9' : '-top-10'}`}>
+                        <span className="px-3 py-1 rounded-full text-xs font-black shadow-[0_0_25px_#f59e0b] bg-amber-400 text-black border-2 border-white flex items-center gap-1">
                           👑 WINNER
                         </span>
                       </div>
                     )}
 
                     {isLastActor && !isRoundWinner && (
-                      <div className="absolute -top-8 left-1/2 -translate-x-1/2 z-30 whitespace-nowrap animate-bounce">
+                      <div className={`absolute left-1/2 -translate-x-1/2 z-30 whitespace-nowrap animate-bounce ${isBottomSeat ? '-bottom-8' : '-top-8'}`}>
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[10px] md:text-xs font-black shadow-xl border uppercase tracking-wider ${
                             lastAction.type === 'fold'
@@ -272,7 +277,7 @@ export default function Host() {
                     <div
                       className={`rounded-2xl border px-2.5 py-2 md:px-3 md:py-2.5 min-w-[84px] md:min-w-[110px] text-center backdrop-blur transition-all ${
                         isRoundWinner
-                          ? 'border-amber-400 bg-amber-950/60 shadow-[0_0_30px_#f59e0b80] scale-110'
+                          ? 'border-amber-400 bg-amber-950/80 shadow-[0_0_35px_#f59e0b90] scale-110'
                           : state.turn === p.id
                           ? 'border-[#d3fa74] bg-[#14281e] shadow-[0_0_20px_#d3fa7440] scale-105'
                           : 'border-white/10 bg-[#10261d]/90'
@@ -360,7 +365,7 @@ export default function Host() {
                   {(state.results || []).map((r: any, i: number) => (
                     <div key={i} className="rounded-xl bg-amber-950/30 border border-amber-500/30 p-3 text-xs">
                       <div className="text-amber-300 font-bold flex items-center justify-between">
-                        <span>🏆 {r.handName}</span>
+                        <span>{i === 0 ? '🏆 Main Pot' : `Side Pot ${i}`} · {r.handName}</span>
                         <Chip>{r.amount}</Chip>
                       </div>
                       <div className="text-[#a3aa9e] mt-1">

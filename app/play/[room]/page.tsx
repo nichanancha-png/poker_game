@@ -94,8 +94,8 @@ export default function Player() {
   const [amount, setAmount] = useState(40);
   const [seconds, setSeconds] = useState(30);
 
-  // 🔀 เลือกระหว่าง 'focus' (ดูไพ่ตัวเอง) หรือ 'table' (ดูโต๊ะจริง)
-  const [viewMode, setViewMode] = useState<'focus' | 'table'>('focus');
+  // 🔀 สลับมุมมอง 'focus' (ดูไพ่ตัวเอง) หรือ 'table' (ดูโต๊ะจริง + คนรอบโต๊ะ)
+  const [viewMode, setViewMode] = useState<'focus' | 'table'>('table');
 
   const token = useRef('');
   const socketRef = useRef<any>(null);
@@ -157,7 +157,7 @@ export default function Player() {
     return () => clearInterval(t);
   }, [priv?.deadline]);
 
-  // 🏆 โชว์หน้าแชมป์ Tournament
+  // 🏆 โชว์แชมป์ Tournament
   if (state?.status === 'champion' && state?.champion) {
     const isMe = state.champion.id === priv?.id;
     return (
@@ -189,8 +189,8 @@ export default function Player() {
 
   const myPosition = me && state?.players ? getWSOPPosition(me.seat, state.dealer, state.players.length) : 'BTN';
 
-  // ตรวจสอบว่ามีผู้ชนะในรอบนี้หรือไม่
-  const isRoundWinner = (state?.results || []).some((r: any) => (r.winners || []).includes(me?.id));
+  // ตรวจสอบว่าชนะ Main Pot หรือไม่
+  const isRoundWinner = (state?.results?.[0]?.winners || []).includes(me?.id);
 
   function join() {
     setError('');
@@ -284,95 +284,132 @@ export default function Player() {
     );
   }
 
+  // ผู้เล่นคนอื่นๆ รอบโต๊ะ
+  const otherPlayers = (state?.players || []).filter((p: any) => p.id !== me.id);
+
   return (
-    <main className="min-h-screen max-w-md mx-auto px-4 pt-4 pb-6 flex flex-col justify-between bg-[#080c09] text-white select-none">
-      {/* ส่วนบน: สลับมุมมอง และข้อมูลผู้เล่น */}
-      <header className="flex justify-between items-center bg-[#101712] border border-white/10 p-3 rounded-2xl">
+    <main className="min-h-screen max-w-md mx-auto px-3.5 pt-3.5 pb-6 flex flex-col justify-between bg-[#080c09] text-white select-none">
+      {/* Header: สลับมุมมอง และข้อมูลชิปตัวเอง */}
+      <header className="flex justify-between items-center bg-[#101712] border border-white/10 p-2.5 rounded-2xl">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <span className="mono text-xs text-[#d3fa74]">TABLE {room}</span>
-            <span className="px-2 py-0.5 rounded-full bg-zinc-700 text-white font-black text-[9px] border border-zinc-500">
+            <span className="px-1.5 py-0.5 rounded-full bg-zinc-700 text-white font-black text-[9px] border border-zinc-500">
               {myPosition}
             </span>
           </div>
           
-          {/* 🔀 ปุ่มสลับมุมมอง */}
-          <div className="flex gap-1 mt-2">
-            <button
-              onClick={() => setViewMode('focus')}
-              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
-                viewMode === 'focus' ? 'bg-[#d3fa74] text-black shadow' : 'bg-white/5 text-white/50'
-              }`}
-            >
-              🎴 Cards View
-            </button>
+          <div className="flex gap-1 mt-1.5">
             <button
               onClick={() => setViewMode('table')}
-              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
+              className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all ${
                 viewMode === 'table' ? 'bg-[#d3fa74] text-black shadow' : 'bg-white/5 text-white/50'
               }`}
             >
               🏟️ Table View
             </button>
+            <button
+              onClick={() => setViewMode('focus')}
+              className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all ${
+                viewMode === 'focus' ? 'bg-[#d3fa74] text-black shadow' : 'bg-white/5 text-white/50'
+              }`}
+            >
+              🎴 Cards View
+            </button>
           </div>
         </div>
 
         <div className="text-right">
-          <div className="text-[10px] text-[#8d9589] uppercase tracking-wider">YOUR STACK</div>
-          <Chip className="text-lg md:text-xl">{me.chips}</Chip>
-          <div className="mono text-[10px] text-[#d3fa74]/80">({(me.chips / bb).toFixed(1)} BB)</div>
+          <div className="text-[9px] text-[#8d9589] uppercase tracking-wider">YOUR STACK</div>
+          <Chip className="text-base md:text-lg">{me.chips}</Chip>
+          <div className="mono text-[9px] text-[#d3fa74]/80">({(me.chips / bb).toFixed(1)} BB)</div>
         </div>
       </header>
 
-      {/* บาร์แสดงสถานะ + คนชนะ */}
+      {/* บาร์สถานะ + แจ้งเตือนคนชนะ */}
       <div className="flex justify-between items-center mt-2 px-1">
         <div>
-          <div className="text-sm font-bold text-white flex items-center gap-1.5">
+          <div className="text-xs font-bold text-white flex items-center gap-1.5">
             {me.name}
             {isRoundWinner && (
-              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-black font-black text-[10px] animate-bounce">
+              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-black font-black text-[9px] animate-bounce">
                 👑 YOU WON!
               </span>
             )}
           </div>
-          <div className="text-xs text-[#657063]">
+          <div className="text-[11px] text-[#657063]">
             BLINDS: <b className="text-white text-xs">{state?.settings.smallBlind} / {state?.settings.bigBlind}</b>
           </div>
         </div>
 
         {myTurn && priv?.deadline && (
-          <div className={`mono text-2xl font-black ${seconds < 8 ? 'text-[#ff8d73] animate-pulse' : 'text-[#d3fa74]'}`}>
+          <div className={`mono text-xl font-black ${seconds < 8 ? 'text-[#ff8d73] animate-pulse' : 'text-[#d3fa74]'}`}>
             {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
           </div>
         )}
       </div>
 
-      {/* 🏟️ กรณีเลือก TABLE VIEW (เห็นโต๊ะ ไพ่กลาง และทุกคน) */}
+      {/* 🏟️ โหมด TABLE VIEW: แสดงโต๊ะจริง ผู้เล่นทุกคนรอบโต๊ะ และ Action ของแต่ละคน */}
       {viewMode === 'table' ? (
-        <div className="my-2 rounded-3xl border border-white/10 bg-[#0d1611] p-3 flex flex-col items-center justify-between min-h-[300px]">
-          <div className="text-[10px] tracking-widest text-[#d3fa74] font-bold">COMMUNITY BOARD</div>
-          
-          {/* ไพ่กองกลาง 5 ใบ */}
-          <div className="flex gap-1.5 justify-center mt-2">
-            {(state?.board || []).map((c: any, i: number) => (
-              <div key={i} className={`w-10 h-14 bg-white rounded-lg p-1 text-center font-bold text-xs flex flex-col justify-between shadow ${c.s === '♥' || c.s === '♦' ? 'text-red-600' : 'text-black'}`}>
-                <span className="leading-none text-left">{c.r === 'T' ? '10' : c.r}</span>
-                <span className="text-base">{c.s}</span>
-              </div>
-            ))}
-            {Array.from({ length: 5 - (state?.board?.length || 0) }, (_, i) => (
-              <div key={'empty' + i} className="w-10 h-14 rounded-lg border border-dashed border-white/20 bg-black/20" />
-            ))}
+        <div className="my-2 rounded-3xl border border-white/10 bg-[#0c140f] p-3 flex flex-col justify-between min-h-[350px]">
+          {/* รายชื่อผู้เล่นคนอื่นๆ พร้อม Action Bubble ว่าใครทำอะไรไปบ้าง */}
+          <div className="grid grid-cols-3 gap-1.5">
+            {otherPlayers.map((p: any) => {
+              const isHisTurn = state?.turn === p.id;
+              const hasAction = state?.lastAction?.playerId === p.id;
+
+              return (
+                <div
+                  key={p.id}
+                  className={`rounded-xl p-1.5 text-center border relative transition-all ${
+                    isHisTurn
+                      ? 'border-[#d3fa74] bg-[#14281e] shadow-[0_0_15px_#d3fa7450]'
+                      : 'border-white/5 bg-black/40'
+                  } ${p.folded ? 'opacity-35' : ''}`}
+                >
+                  {/* Action Bubble บอกชัดเจนว่าใครเพิ่งทำอะไร */}
+                  {hasAction && (
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-20">
+                      <span className={`px-1.5 py-0.2 rounded-full text-[8px] font-black uppercase shadow border ${
+                        state.lastAction.type === 'fold' ? 'bg-red-950 text-red-300 border-red-500' :
+                        state.lastAction.type === 'raise' ? 'bg-amber-950 text-amber-300 border-amber-400' :
+                        'bg-[#14281e] text-[#d3fa74] border-[#d3fa74]'
+                      }`}>
+                        {state.lastAction.type}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="text-[10px] font-bold truncate text-white/90">{p.name}</div>
+                  <div className="text-[9px] mono text-[#d3fa74]">{Number(p.chips).toLocaleString()}</div>
+                  {p.bet > 0 && <div className="text-[8px] text-amber-300 font-bold">Bet: {p.bet}</div>}
+                </div>
+              );
+            })}
           </div>
 
-          <div className="mt-2 text-center">
-            <span className="text-[9px] uppercase tracking-widest text-white/50">POT</span>
-            <div><Chip className="text-xl">{state?.pot || 0}</Chip></div>
+          {/* ไพ่กองกลาง 5 ใบ และ Pot */}
+          <div className="my-3 text-center flex flex-col items-center">
+            <span className="text-[9px] uppercase tracking-widest text-white/40 mb-1">
+              POT: <b className="text-[#d3fa74] text-xs font-mono">{Number(state?.pot || 0).toLocaleString()}</b>
+            </span>
+
+            <div className="flex gap-1.5 justify-center">
+              {(state?.board || []).map((c: any, i: number) => (
+                <div key={i} className={`w-9 h-13 md:w-11 md:h-16 bg-white rounded-lg p-1 text-center font-bold text-xs flex flex-col justify-between shadow ${c.s === '♥' || c.s === '♦' ? 'text-red-600' : 'text-black'}`}>
+                  <span className="leading-none text-left text-[11px]">{c.r === 'T' ? '10' : c.r}</span>
+                  <span className="text-sm md:text-base">{c.s}</span>
+                </div>
+              ))}
+              {Array.from({ length: 5 - (state?.board?.length || 0) }, (_, i) => (
+                <div key={'empty' + i} className="w-9 h-13 md:w-11 md:h-16 rounded-lg border border-dashed border-white/20 bg-black/20" />
+              ))}
+            </div>
           </div>
 
-          {/* ไพ่ของเรา (แสดงให้เห็นเลย ไม่ต้องแอบดู) */}
-          <div className="mt-3 flex flex-col items-center">
-            <span className="text-[10px] uppercase tracking-widest text-[#d3fa74] font-bold mb-1">YOUR HOLE CARDS</span>
+          {/* ไพ่ของเรา (หงายให้เห็นเลยในโหมด Table View) */}
+          <div className="flex flex-col items-center">
+            <span className="text-[9px] uppercase tracking-widest text-[#d3fa74] font-bold mb-1">YOUR CARDS</span>
             <div className="flex gap-2 justify-center">
               {priv?.hole?.[0] ? <Card card={priv.hole[0]} className="w-16 h-24 p-1.5 text-base" /> : <CardBack className="w-16 h-24" />}
               {priv?.hole?.[1] ? <Card card={priv.hole[1]} className="w-16 h-24 p-1.5 text-base" /> : <CardBack className="w-16 h-24" />}
@@ -380,7 +417,7 @@ export default function Player() {
           </div>
         </div>
       ) : (
-        /* 🎴 กรณีเลือก CARDS VIEW (ดูไพ่ตัวเองใหญ่ๆ แอบดูได้) */
+        /* 🎴 โหมด CARDS VIEW: โชว์ไพ่ตัวเองใหญ่ๆ แอบดูได้ */
         <div className="my-auto rounded-3xl border border-[#2d352e] bg-[#131914] p-4 shadow-2xl">
           <div className="flex justify-between items-center">
             <div>
@@ -436,11 +473,11 @@ export default function Player() {
               </span>
             </div>
 
-            {/* 🔥 Smart Fold: ถ้า Check ฟรี จะซ่อน Fold ออก เพื่อกันพลาด */}
+            {/* 🔥 Smart Fold: ถ้า Check ได้ฟรี จะซ่อนปุ่ม Fold ให้กด Check สบายใจ ไม่พลาดแน่นอน */}
             {call === 0 ? (
               <button
                 onClick={() => action('check')}
-                className="w-full py-4 rounded-2xl text-base font-black text-white bg-emerald-600 hover:bg-emerald-500 active:scale-95 transition-transform shadow-lg border border-emerald-400/50"
+                className="w-full py-3.5 rounded-2xl text-base font-black text-white bg-emerald-600 hover:bg-emerald-500 active:scale-95 transition-transform shadow-lg border border-emerald-400/50"
               >
                 CHECK (FREE)
               </button>
@@ -498,7 +535,6 @@ export default function Player() {
                 </button>
               </div>
 
-              {/* Presets ลัด */}
               <div className="grid grid-cols-4 gap-1.5 mt-2">
                 {call === 0 ? (
                   <>
