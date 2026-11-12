@@ -94,7 +94,6 @@ export default function Player() {
   const [amount, setAmount] = useState(40);
   const [seconds, setSeconds] = useState(30);
 
-  // 🔀 สลับมุมมอง 'focus' (ดูไพ่ตัวเอง) หรือ 'table' (ดูโต๊ะจริง + คนรอบโต๊ะ)
   const [viewMode, setViewMode] = useState<'focus' | 'table'>('table');
 
   const token = useRef('');
@@ -157,7 +156,6 @@ export default function Player() {
     return () => clearInterval(t);
   }, [priv?.deadline]);
 
-  // 🏆 โชว์แชมป์ Tournament
   if (state?.status === 'champion' && state?.champion) {
     const isMe = state.champion.id === priv?.id;
     return (
@@ -177,7 +175,7 @@ export default function Player() {
   }
 
   const me = state?.players?.find((p: any) => p.id === priv?.id);
-  const myTurn = !!priv?.turn && !!me && !me.folded && !me.allIn && me.chips > 0;
+  const myTurn = !!priv?.turn && !state?.allInRunout && !!me && !me.folded && !me.allIn && me.chips > 0;
   const currentBet = state?.currentBet || 0;
   const myBet = me?.bet || 0;
   const call = Math.max(0, currentBet - myBet);
@@ -188,8 +186,6 @@ export default function Player() {
   const maxRaise = Math.max(myBet + (me?.chips || 0), (state?.currentBet || 0) + bb);
 
   const myPosition = me && state?.players ? getWSOPPosition(me.seat, state.dealer, state.players.length) : 'BTN';
-
-  // ตรวจสอบว่าชนะ Main Pot หรือไม่
   const isRoundWinner = (state?.results?.[0]?.winners || []).includes(me?.id);
 
   function join() {
@@ -284,12 +280,10 @@ export default function Player() {
     );
   }
 
-  // ผู้เล่นคนอื่นๆ รอบโต๊ะ
   const otherPlayers = (state?.players || []).filter((p: any) => p.id !== me.id);
 
   return (
     <main className="min-h-screen max-w-md mx-auto px-3.5 pt-3.5 pb-6 flex flex-col justify-between bg-[#080c09] text-white select-none">
-      {/* Header: สลับมุมมอง และข้อมูลชิปตัวเอง */}
       <header className="flex justify-between items-center bg-[#101712] border border-white/10 p-2.5 rounded-2xl">
         <div>
           <div className="flex items-center gap-1.5">
@@ -326,7 +320,6 @@ export default function Player() {
         </div>
       </header>
 
-      {/* บาร์สถานะ + แจ้งเตือนคนชนะ */}
       <div className="flex justify-between items-center mt-2 px-1">
         <div>
           <div className="text-xs font-bold text-white flex items-center gap-1.5">
@@ -349,13 +342,11 @@ export default function Player() {
         )}
       </div>
 
-      {/* 🏟️ โหมด TABLE VIEW: แสดงโต๊ะจริง ผู้เล่นทุกคนรอบโต๊ะ และ Action ของแต่ละคน */}
       {viewMode === 'table' ? (
         <div className="my-2 rounded-3xl border border-white/10 bg-[#0c140f] p-3 flex flex-col justify-between min-h-[350px]">
-          {/* รายชื่อผู้เล่นคนอื่นๆ พร้อม Action Bubble ว่าใครทำอะไรไปบ้าง */}
           <div className="grid grid-cols-3 gap-1.5">
             {otherPlayers.map((p: any) => {
-              const isHisTurn = state?.turn === p.id;
+              const isHisTurn = state?.turn === p.id && !state?.allInRunout;
               const hasAction = state?.lastAction?.playerId === p.id;
 
               return (
@@ -367,7 +358,6 @@ export default function Player() {
                       : 'border-white/5 bg-black/40'
                   } ${p.folded ? 'opacity-35' : ''}`}
                 >
-                  {/* Action Bubble บอกชัดเจนว่าใครเพิ่งทำอะไร */}
                   {hasAction && (
                     <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-20">
                       <span className={`px-1.5 py-0.2 rounded-full text-[8px] font-black uppercase shadow border ${
@@ -388,7 +378,6 @@ export default function Player() {
             })}
           </div>
 
-          {/* ไพ่กองกลาง 5 ใบ และ Pot */}
           <div className="my-3 text-center flex flex-col items-center">
             <span className="text-[9px] uppercase tracking-widest text-white/40 mb-1">
               POT: <b className="text-[#d3fa74] text-xs font-mono">{Number(state?.pot || 0).toLocaleString()}</b>
@@ -407,7 +396,6 @@ export default function Player() {
             </div>
           </div>
 
-          {/* ไพ่ของเรา (หงายให้เห็นเลยในโหมด Table View) */}
           <div className="flex flex-col items-center">
             <span className="text-[9px] uppercase tracking-widest text-[#d3fa74] font-bold mb-1">YOUR CARDS</span>
             <div className="flex gap-2 justify-center">
@@ -417,7 +405,6 @@ export default function Player() {
           </div>
         </div>
       ) : (
-        /* 🎴 โหมด CARDS VIEW: โชว์ไพ่ตัวเองใหญ่ๆ แอบดูได้ */
         <div className="my-auto rounded-3xl border border-[#2d352e] bg-[#131914] p-4 shadow-2xl">
           <div className="flex justify-between items-center">
             <div>
@@ -460,7 +447,6 @@ export default function Player() {
         </div>
       )}
 
-      {/* แผงควบคุม Action */}
       <section className="mt-2">
         {myTurn ? (
           <>
@@ -473,7 +459,6 @@ export default function Player() {
               </span>
             </div>
 
-            {/* 🔥 Smart Fold: ถ้า Check ได้ฟรี จะซ่อนปุ่ม Fold ให้กด Check สบายใจ ไม่พลาดแน่นอน */}
             {call === 0 ? (
               <button
                 onClick={() => action('check')}
@@ -499,7 +484,6 @@ export default function Player() {
               </div>
             )}
 
-            {/* แถบ Bet/Raise */}
             <div className="mt-2 rounded-2xl border border-[#2d352e] bg-[#111712] p-2.5">
               <div className="flex justify-between items-center text-xs">
                 <span className="text-[#9b9d92] font-semibold">{call === 0 ? 'BET TO:' : 'RAISE TO:'}</span>
@@ -605,7 +589,9 @@ export default function Player() {
           </>
         ) : (
           <div className="rounded-2xl border border-[#2a322b] bg-[#111712] p-3 text-xs text-[#8f978c] text-center">
-            {me.folded
+            {state?.allInRunout
+              ? '🔥 ALL-IN RUNOUT! WATCH THE BOARD…'
+              : me.folded
               ? 'You folded. Waiting for next hand…'
               : me.allIn
               ? 'You are all-in.'

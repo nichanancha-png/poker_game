@@ -93,7 +93,6 @@ export default function Host() {
     return <main className="min-h-screen grid place-items-center text-[#9b9d92]">Connecting to table…</main>;
   }
 
-  // 🏆 หน้าจอฉลองแชมป์ Tournament
   if (state.status === 'champion' && state.champion) {
     return (
       <main className="min-h-screen bg-black flex flex-col items-center justify-center p-6 text-center select-none relative overflow-hidden">
@@ -143,17 +142,21 @@ export default function Host() {
     reveal[x.id] = x;
   });
 
+  // 🔥 ไพ่ All-In ที่เปิดหงายทันที
+  const allInMap: any = {};
+  (state.allInHoles || []).forEach((x: any) => {
+    allInMap[x.id] = x.hole;
+  });
+
   const isBest = (card: any, hand: any[]) => !!card && hand?.some((c: any) => c.r === card.r && c.s === card.s);
   const lastAction = state.lastAction;
   const bb = state.settings?.bigBlind || 20;
   const potBB = ((state.pot || 0) / bb).toFixed(1);
   const isShowdownPhase = state.status === 'showdown' || state.status === 'result';
-
-  // 🔥 แก้ไข: เลือกเฉพาะผู้ชนะตัวจริงของ Main Pot (Pot 0) เท่านั้น ไม่เอาคนได้เงินทอน Side Pot
   const mainPotWinners: string[] = state.results?.[0]?.winners || [];
 
   return (
-    <main className="min-h-screen p-4 md:p-8 flex flex-col">
+    <main className="min-h-screen p-4 md:p-8 flex flex-col relative overflow-hidden">
       <header className="flex justify-between items-center">
         <a href="/" className="font-extrabold tracking-[.15em] text-sm">
           RIVER ROOM <span className="text-[#697267]">/</span> HOST
@@ -175,7 +178,7 @@ export default function Host() {
               ROOM <b className="mono text-[#d3fa74] tracking-[.25em] ml-2">{room}</b>
             </span>
             <span>
-              {state.street?.toUpperCase()} {state.turn && '· ACTION IN PROGRESS'}
+              {state.allInRunout ? '🔥 ALL-IN RUNOUT IN PROGRESS' : `${state.street?.toUpperCase()} ${state.turn ? '· ACTION IN PROGRESS' : ''}`}
             </span>
           </div>
 
@@ -199,16 +202,17 @@ export default function Host() {
                 </div>
 
                 {/* Pot กลาง */}
-                <div className="mt-3 flex flex-col items-center">
+                <div className="mt-3 flex flex-col items-center relative">
                   <div className="text-[10px] tracking-[.2em] text-white/50">
                     {state.sidePots?.length > 1 ? 'MAIN + SIDE POTS' : 'TOTAL POT'}
                   </div>
                   <div className="mt-0.5 flex flex-col items-center">
-                    <Chip className="text-3xl md:text-4xl">{state.pot}</Chip>
+                    <Chip className={`text-3xl md:text-4xl transition-transform ${state.chipAnimation === 'collect' ? 'scale-125 text-amber-300' : ''}`}>
+                      {state.pot}
+                    </Chip>
                     <span className="mono text-sm text-[#d3fa74]/80 font-bold mt-0.5">({potBB} BB)</span>
                   </div>
 
-                  {/* ป้าย Blinds ย้ายตำแหน่งให้อยู่ตรงกลางชัดเจน ไม่ชนใคร */}
                   <div className="mt-2 px-3 py-1 rounded-full bg-black/60 border border-white/15 text-xs text-white font-mono font-bold tracking-wider">
                     BLINDS: <span className="text-[#d3fa74]">{state.settings.smallBlind}</span> / <span className="text-[#d3fa74]">{state.settings.bigBlind}</span>
                   </div>
@@ -234,12 +238,11 @@ export default function Host() {
                 let sd: any = reveal[p.id];
                 const isLastActor = lastAction?.playerId === p.id;
                 const isHeadsUp = players.filter((pl: any) => pl.chips > 0 || !pl.folded).length === 2;
-                
-                // 🔥 ผู้ชนะคนเดียวของมือนั้น
                 const isRoundWinner = isShowdownPhase && mainPotWinners.includes(p.id);
-
-                // ปรับตำแหน่งป้ายไม่ให้ชน (ถ้าอยู่ครึ่งล่าง ให้ป้ายอยู่ด้านล่างกล่องแทน)
                 const isBottomSeat = y > 60;
+
+                // ไพ่ All-In ที่เปิดหงายทันที
+                const autoRevealedHole = allInMap[p.id];
 
                 return (
                   <div
@@ -247,7 +250,6 @@ export default function Host() {
                     className="absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-300"
                     style={{ left: `${x}%`, top: `${y}%` }}
                   >
-                    {/* 🏆 ป้ายคนชนะตัวจริง (Main Pot) ปรับตำแหน่งไม่ให้ชนขอบ */}
                     {isRoundWinner && (
                       <div className={`absolute left-1/2 -translate-x-1/2 z-40 whitespace-nowrap animate-bounce ${isBottomSeat ? '-bottom-9' : '-top-10'}`}>
                         <span className="px-3 py-1 rounded-full text-xs font-black shadow-[0_0_25px_#f59e0b] bg-amber-400 text-black border-2 border-white flex items-center gap-1">
@@ -301,15 +303,16 @@ export default function Host() {
                       </div>
 
                       {p.bet > 0 && (
-                        <div className="absolute left-1/2 -translate-x-1/2 top-full mt-1 badge rounded-full px-2 text-[9px]">
+                        <div className={`absolute left-1/2 -translate-x-1/2 top-full mt-1 badge rounded-full px-2 text-[9px] transition-all ${state.chipAnimation === 'collect' ? 'opacity-0 -translate-y-4' : ''}`}>
                           <Chip>{p.bet}</Chip>
                         </div>
                       )}
 
-                      {isShowdownPhase && sd && (
-                        <div className="flex gap-1 justify-center mt-2">
-                          <PlayingCard card={sd.hole?.[0]} highlight={isBest(sd.hole?.[0], sd.hand)} />
-                          <PlayingCard card={sd.hole?.[1]} highlight={isBest(sd.hole?.[1], sd.hand)} />
+                      {/* 🔥 หงายไพ่อัตโนมัติเมื่อเกิด All-In หรือตอน Showdown */}
+                      {(autoRevealedHole || (isShowdownPhase && sd)) && (
+                        <div className="flex gap-1 justify-center mt-2 animate-flip-in">
+                          <PlayingCard card={autoRevealedHole ? autoRevealedHole[0] : sd.hole?.[0]} highlight={isShowdownPhase && isBest(autoRevealedHole ? autoRevealedHole[0] : sd.hole?.[0], sd?.hand || [])} />
+                          <PlayingCard card={autoRevealedHole ? autoRevealedHole[1] : sd.hole?.[1]} highlight={isShowdownPhase && isBest(autoRevealedHole ? autoRevealedHole[1] : sd.hole?.[1], sd?.hand || [])} />
                         </div>
                       )}
                       {isShowdownPhase && sd?.handName && (

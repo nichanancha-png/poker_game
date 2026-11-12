@@ -11,7 +11,10 @@ function emitRoom(io,r){
   let pub=Object.assign({},publicRoom(r),{
     lastAction: r.lastAction || null,
     champion: r.champion || null,
-    handCount: r.handCount || 0
+    handCount: r.handCount || 0,
+    allInRunout: r.allInRunout || false,
+    allInHoles: r.allInHoles || [],
+    chipAnimation: r.chipAnimation || null
   });
   io.to(r.code).emit('room:state',pub);
   for(const p of r.players){
@@ -19,7 +22,14 @@ function emitRoom(io,r){
   }
 }
 
-function clearTimer(r){if(r.timer)clearTimeout(r.timer);r.timer=null;r.deadline=null}
+function clearTimer(r){
+  if(r.timer)clearTimeout(r.timer);
+  if(r.runoutTimer)clearTimeout(r.runoutTimer);
+  r.timer=null;
+  r.runoutTimer=null;
+  r.deadline=null;
+}
+
 function startClock(io,r){
   clearTimer(r);
   if(!r.turn)return;
@@ -37,7 +47,20 @@ function startClock(io,r){
 
 function activeToAct(r){return r.players.filter(p=>!p.folded&&!p.allIn&&p.chips>0)}
 function canAct(r,p){if(!p||p.folded||p.allIn||p.chips<=0)return false;let needsCall=p.bet<r.currentBet;return needsCall||!p.acted}
+
+function isAllInRunout(r) {
+  const live = r.players.filter(p => !p.folded);
+  if (live.length < 2) return false;
+  const withChips = live.filter(p => p.chips > 0);
+  return withChips.length <= 1 && live.some(p => p.allIn);
+}
+
 function setTurn(io,r,from){
+  // ถ้าเข้าสู่สถานะ All-In Runout แล้ว จะไม่มีใครต้องกดอะไรอีก ให้บอร์ดรันออกไปเอง
+  if (isAllInRunout(r)) {
+    closeStreet(io, r);
+    return;
+  }
   let idx=nextIndex(r.players,from,p=>canAct(r,p));
   r.turn=idx<0?null:r.players[idx].id;
   if(r.turn)startClock(io,r);
@@ -109,14 +132,15 @@ function closeStreet(io,r){
   clearTimer(r);
   r.turn=null;
   if(r.players.filter(p=>!p.folded).length<=1)return awardUncontested(io,r);
-  let active=activeToAct(r);
-  if(active.length<=1){advance(io,r);return}
-  if(!roundComplete(r)){
-    let i=r.players.findIndex(p=>p.id===r.turn);
-    setTurn(io,r,i<0?r.dealer:i);
-    return;
-  }
-  advance(io,r);
+
+  // เอฟเฟกต์ชิปวิ่งรวมเข้ากองกลาง
+  r.chipAnimation = 'collect';
+  emitRoom(io, r);
+
+  setTimeout(() => {
+    r.chipAnimation = null;
+    advance(io, r);
+  }, 700);
 }
 
 function advance(io,r){
@@ -126,8 +150,26 @@ function advance(io,r){
   r.currentBet=0;
   r.minimumRaise=r.settings.bigBlind;
   r.street={preflop:'flop',flop:'turn',turn:'river',river:'showdown'}[r.street]||'showdown';
+
   if(r.street==='flop')r.board.push(...r.deck.splice(0,3));
   else if(r.street==='turn'||r.street==='river')r.board.push(r.deck.pop());
+
+  // 🔥 ถ้า All-In กันหมดแล้ว ให้หงายไพ่ทันที และรันบอร์ดออกไปอัตโนมัติทีละใบ
+  if (isAllInRunout(r)) {
+    r.allInRunout = true;
+    r.allInHoles = r.players.filter(p => !p.folded).map(p => ({ id: p.id, hole: p.hole }));
+    emitRoom(io, r);
+
+    if (r.street === 'showdown') {
+      return showdown(io, r);
+    } else {
+      r.runoutTimer = setTimeout(() => {
+        advance(io, r);
+      }, 1400); // ดีเลย์ 1.4 วินาทีให้ลุ้นไพ่ทีละใบ
+      return;
+    }
+  }
+
   if(r.street==='showdown')return showdown(io,r);
   let idx=r.players.findIndex(p=>p.id===r.dealer);
   setTurn(io,r,idx);
@@ -143,6 +185,7 @@ function awardUncontested(io,r){
   r.status='result';
   r.street='result';
   r.turn=null;
+  r.chipAnimation = { type: 'win', winnerId: winner?.id };
   emitRoom(io,r);
 }
 
@@ -162,6 +205,11 @@ function showdown(io,r){
     awards.push({winners:winners.map(p=>p.id),amount:pot.amount,handName:handName(winners[0].best.rank),cards:winners[0].best.cards});
   }
   r.results=awards;
+  
+  // เอฟเฟกต์ชิปกระจายเข้าหาผู้ชนะ Main Pot
+  const mainWinnerId = awards[0]?.winners?.[0] || null;
+  r.chipAnimation = { type: 'win', winnerId: mainWinnerId };
+
   let order=eligible.slice().sort((a,b)=>((a.seat-r.dealer-1+r.players.length)%r.players.length)-((b.seat-r.dealer-1+r.players.length)%r.players.length));
   if(r.lastAggressor&&eligible.some(p=>p.id===r.lastAggressor)){
     let i=order.findIndex(p=>p.id===r.lastAggressor);
@@ -174,7 +222,7 @@ function showdown(io,r){
     if(!p){r.status='result';r.street='result';emitRoom(io,r);return}
     r.revealed.push({id:p.id,hole:p.hole,hand:p.best.cards,handName:handName(p.best.rank),rank:p.best.rank});
     emitRoom(io,r);
-    r.showdownTimer=setTimeout(revealNext,1400);
+    r.showdownTimer=setTimeout(revealNext,1200);
   }
   revealNext();
 }
@@ -199,7 +247,6 @@ function beginHand(io,r){
   
   cleanBustedPlayers(io, r);
 
-  // 🏆 ตรวจสอบ Tournament Champion: ถ้าเหลือผู้เล่นคนเดียวที่มีชิปในโหมดทัวร์นาเมนต์
   if (r.mode === 'tournament' && (r.handCount || 0) > 0 && r.players.length === 1) {
     r.status = 'champion';
     r.street = 'champion';
@@ -226,6 +273,9 @@ function beginHand(io,r){
   r.showdown = [];
   r.results = [];
   r.lastAction = null;
+  r.allInRunout = false;
+  r.allInHoles = [];
+  r.chipAnimation = null;
 
   r.status='playing';
   r.street='preflop';
@@ -309,7 +359,10 @@ app.prepare().then(()=>{
         startedAt:Date.now(),
         lastAction:null,
         handCount:0,
-        champion:null
+        champion:null,
+        allInRunout:false,
+        allInHoles:[],
+        chipAnimation:null
       };
       rooms.set(c,r);
       s.join(c);
