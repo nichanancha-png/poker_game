@@ -85,7 +85,7 @@ function getWSOPPosition(mySeat: number, dealerSeat: number, totalPlayers: numbe
 export default function Player() {
   const { room } = useParams() as { room: string };
   const [name, setName] = useState('');
-  const [chips, setChips] = useState(1000);
+  const [passcode, setPasscode] = useState('');
   const [joined, setJoined] = useState(false);
   const [error, setError] = useState('');
   const [state, setState] = useState<any>(null);
@@ -132,7 +132,7 @@ export default function Player() {
       localStorage.removeItem(storageKey);
       token.current = '';
       setJoined(false);
-      setError(data.message || 'ชิปหมดแล้ว! กรุณาเติมชิปเพื่อเข้าเล่นใหม่');
+      setError(data.message || 'ชิปหมดแล้ว! กรุณาเข้าห้องใหม่เพื่อรับชิป');
     });
 
     if (s.connected) onConnect();
@@ -193,7 +193,7 @@ export default function Player() {
     const s = socketRef.current;
     s.emit(
       'room:join',
-      { code: room, name: name || 'Player', chips, token: token.current || undefined },
+      { code: room, name: name || 'Player', passcode, token: token.current || undefined },
       (res: any) => {
         if (res?.error) {
           setError(res.error);
@@ -227,6 +227,7 @@ export default function Player() {
     setAmount((prev) => Math.min(maxRaise, Math.max(minRaise, prev + delta)));
   };
 
+  // 🔥 หน้าจอ Join: ล็อคชิปตามที่ Host กำหนด
   if (!joined || !me) {
     return (
       <main className="min-h-screen grid place-items-center p-5 bg-[#0a0c0a] text-white">
@@ -238,9 +239,13 @@ export default function Player() {
             ROOM <span className="mono">{room}</span>
           </div>
           <h1 className="text-3xl font-extrabold mt-2">Take a seat.</h1>
-          <p className="text-sm text-[#90988e] mt-2">Choose your name and starting stack.</p>
+          <p className="text-sm text-[#90988e] mt-2">
+            {state?.mode === 'tournament' 
+              ? `โหมดทัวร์นาเมนต์: ชิปเริ่มต้น ${Number(state?.settings?.tournamentChips || 5000).toLocaleString()}` 
+              : `โหมดแคชเกม: ชิปเริ่มต้น ${Number(state?.settings?.cashChips || 1000).toLocaleString()}`}
+          </p>
 
-          <label className="block text-xs text-[#9b9d92] mt-7">
+          <label className="block text-xs text-[#9b9d92] mt-6">
             PLAYER NAME
             <input
               autoFocus
@@ -252,22 +257,18 @@ export default function Player() {
             />
           </label>
 
-          <label className="block text-xs text-[#9b9d92] mt-4">
-            STARTING CHIPS <Chip className="text-sm ml-1">{chips}</Chip>
-            <input
-              type="range"
-              min="100"
-              max="10000"
-              step="100"
-              value={chips}
-              onChange={(e) => setChips(+e.target.value)}
-              className="block w-full mt-4 accent-[#d3fa74]"
-            />
-            <div className="flex justify-between text-[10px] text-[#687167]">
-              <span>100</span>
-              <span>10,000</span>
-            </div>
-          </label>
+          {state?.mode === 'cash' && (
+            <label className="block text-xs text-[#9b9d92] mt-4">
+              ROOM PASSCODE (ถ้ามี)
+              <input
+                type="text"
+                value={passcode}
+                onChange={(e) => setPasscode(e.target.value)}
+                placeholder="กรอกรหัสผ่านจากโฮสต์"
+                className="block w-full mt-2 p-3 rounded-xl bg-[#0e130f] border border-[#303830] text-white text-base outline-none focus:border-[#d3fa74]"
+              />
+            </label>
+          )}
 
           {error && <div className="text-sm text-[#ff9988] mt-4 p-3 bg-red-950/40 border border-red-500/30 rounded-xl">{error}</div>}
 

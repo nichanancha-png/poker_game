@@ -63,6 +63,13 @@ export default function Host() {
   const { room } = useParams() as { room: string };
   const [state, setState] = useState<any>(null);
   const [joinOrigin, setJoinOrigin] = useState('');
+  
+  // 🔥 เก็บไพ่ทั้งหมดที่ Server ส่งมาให้ Host คนเดียว (รวมถึงคนหมอบ)
+  const [hostHoles, setHostHoles] = useState<any>({});
+  const [peekFolded, setPeekFolded] = useState<Record<string, boolean>>({});
+
+  // นาฬิกานับถอยหลัง Blinds
+  const [blindTimeLeft, setBlindTimeLeft] = useState('');
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -84,10 +91,33 @@ export default function Host() {
     const s = getSocket();
     s.emit('host:resume', { code: room, token: localStorage.getItem('river-host:' + room) }, () => {});
     s.on('room:state', setState);
+    
+    // ฟัง Event ไพ่ทั้งหมดเฉพาะ Host
+    s.on('host:allHoles', (holes: any[]) => {
+      const map: any = {};
+      holes.forEach(h => { map[h.id] = h.hole; });
+      setHostHoles(map);
+    });
+
     return () => {
       s.off('room:state', setState);
+      s.off('host:allHoles');
     };
   }, [room]);
+
+  // ตัวนับเวลาถอยหลัง Blinds สำหรับโหมด Tournament
+  useEffect(() => {
+    if (state?.mode !== 'tournament' || !state?.nextBlindAt) return;
+    const tick = () => {
+      const diff = Math.max(0, Math.ceil((state.nextBlindAt - Date.now()) / 1000));
+      const m = String(Math.floor(diff / 60)).padStart(2, '0');
+      const s = String(diff % 60).padStart(2, '0');
+      setBlindTimeLeft(`${m}:${s}`);
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [state?.nextBlindAt, state?.mode]);
 
   if (!state) {
     return <main className="min-h-screen grid place-items-center text-[#9b9d92]">Connecting to table…</main>;
@@ -142,7 +172,6 @@ export default function Host() {
     reveal[x.id] = x;
   });
 
-  // 🔥 ไพ่ All-In ที่เปิดหงายทันที
   const allInMap: any = {};
   (state.allInHoles || []).forEach((x: any) => {
     allInMap[x.id] = x.hole;
@@ -162,6 +191,12 @@ export default function Host() {
           RIVER ROOM <span className="text-[#697267]">/</span> HOST
         </a>
         <div className="flex gap-3 items-center">
+          {/* แสดงเวลานับถอยหลัง Blinds ในโหมด Tournament */}
+          {state.mode === 'tournament' && blindTimeLeft && (
+            <span className="px-3 py-1.5 rounded-lg bg-amber-950/80 border border-amber-500/40 text-amber-300 font-mono text-xs font-bold animate-pulse">
+              ⏳ Next Blinds: {blindTimeLeft}
+            </span>
+          )}
           <span className="badge rounded-lg px-3 py-2 text-xs text-[#a8aea3]">
             {state.mode === 'tournament' ? 'TOURNAMENT' : 'CASH GAME'}
           </span>
@@ -201,13 +236,13 @@ export default function Host() {
                   ))}
                 </div>
 
-                {/* Pot กลาง */}
+                {/* Pot กลาง + ชิปเอฟเฟกต์ */}
                 <div className="mt-3 flex flex-col items-center relative">
                   <div className="text-[10px] tracking-[.2em] text-white/50">
                     {state.sidePots?.length > 1 ? 'MAIN + SIDE POTS' : 'TOTAL POT'}
                   </div>
                   <div className="mt-0.5 flex flex-col items-center">
-                    <Chip className={`text-3xl md:text-4xl transition-transform ${state.chipAnimation === 'collect' ? 'scale-125 text-amber-300' : ''}`}>
+                    <Chip className={`text-3xl md:text-4xl transition-all duration-500 ${state.chipAnimation === 'collect' ? 'scale-125 text-amber-300 drop-shadow-[0_0_20px_#f59e0b]' : ''}`}>
                       {state.pot}
                     </Chip>
                     <span className="mono text-sm text-[#d3fa74]/80 font-bold mt-0.5">({potBB} BB)</span>
@@ -241,8 +276,9 @@ export default function Host() {
                 const isRoundWinner = isShowdownPhase && mainPotWinners.includes(p.id);
                 const isBottomSeat = y > 60;
 
-                // ไพ่ All-In ที่เปิดหงายทันที
                 const autoRevealedHole = allInMap[p.id];
+                const isFolded = p.folded;
+                const foldedHole = hostHoles[p.id];
 
                 return (
                   <div
@@ -303,18 +339,38 @@ export default function Host() {
                       </div>
 
                       {p.bet > 0 && (
-                        <div className={`absolute left-1/2 -translate-x-1/2 top-full mt-1 badge rounded-full px-2 text-[9px] transition-all ${state.chipAnimation === 'collect' ? 'opacity-0 -translate-y-4' : ''}`}>
+                        <div className={`absolute left-1/2 -translate-x-1/2 top-full mt-1 badge rounded-full px-2 text-[9px] transition-all duration-500 ${state.chipAnimation === 'collect' ? 'opacity-0 scale-50 -translate-y-8' : ''}`}>
                           <Chip>{p.bet}</Chip>
                         </div>
                       )}
 
-                      {/* 🔥 หงายไพ่อัตโนมัติเมื่อเกิด All-In หรือตอน Showdown */}
+                      {/* หงายไพ่อัตโนมัติเมื่อ All-In หรือตอน Showdown */}
                       {(autoRevealedHole || (isShowdownPhase && sd)) && (
                         <div className="flex gap-1 justify-center mt-2 animate-flip-in">
                           <PlayingCard card={autoRevealedHole ? autoRevealedHole[0] : sd.hole?.[0]} highlight={isShowdownPhase && isBest(autoRevealedHole ? autoRevealedHole[0] : sd.hole?.[0], sd?.hand || [])} />
                           <PlayingCard card={autoRevealedHole ? autoRevealedHole[1] : sd.hole?.[1]} highlight={isShowdownPhase && isBest(autoRevealedHole ? autoRevealedHole[1] : sd.hole?.[1], sd?.hand || [])} />
                         </div>
                       )}
+
+                      {/* 🔥 ปุ่มให้ Host แอบเปิดดูไพ่คนที่หมอบไปแล้ว */}
+                      {isFolded && foldedHole?.length === 2 && (
+                        <div className="mt-2">
+                          {peekFolded[p.id] ? (
+                            <div className="flex gap-1 justify-center opacity-80 scale-90">
+                              <PlayingCard card={foldedHole[0]} />
+                              <PlayingCard card={foldedHole[1]} />
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => setPeekFolded(prev => ({ ...prev, [p.id]: !prev[p.id] }))}
+                              className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-[9px] text-white/70 border border-white/10 font-bold"
+                            >
+                              👁️ Peek Fold
+                            </button>
+                          )}
+                        </div>
+                      )}
+
                       {isShowdownPhase && sd?.handName && (
                         <div className="text-[10px] text-amber-300 mt-1 font-black">{sd.handName}</div>
                       )}
