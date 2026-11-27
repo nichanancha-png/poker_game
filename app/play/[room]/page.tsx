@@ -227,11 +227,11 @@ export default function Player() {
     setAmount((prev) => Math.min(maxRaise, Math.max(minRaise, prev + delta)));
   };
 
-  // 🔥 หน้าจอ Join: ล็อคชิปตามที่ Host กำหนด
+  // 🔥 หน้าจอ Join: มีช่องให้กรอกโค้ดรับชิปจากโฮสต์
   if (!joined || !me) {
     return (
       <main className="min-h-screen grid place-items-center p-5 bg-[#0a0c0a] text-white">
-        <div className="w-full max-w-sm glass rounded-3xl p-7 border border-white/10">
+        <div className="w-full max-w-sm glass rounded-3xl p-7 border border-white/10 shadow-2xl">
           <a href="/" className="text-xs text-[#9b9d92]">
             RIVER ROOM
           </a>
@@ -241,12 +241,12 @@ export default function Player() {
           <h1 className="text-3xl font-extrabold mt-2">Take a seat.</h1>
           <p className="text-sm text-[#90988e] mt-2">
             {state?.mode === 'tournament' 
-              ? `โหมดทัวร์นาเมนต์: ชิปเริ่มต้น ${Number(state?.settings?.tournamentChips || 5000).toLocaleString()}` 
-              : `โหมดแคชเกม: ชิปเริ่มต้น ${Number(state?.settings?.cashChips || 1000).toLocaleString()}`}
+              ? `โหมดทัวร์นาเมนต์ (ชิปเริ่มต้น ${Number(state?.settings?.tournamentChips || 5000).toLocaleString()})` 
+              : `โหมดแคชเกม (กรอกโค้ดจากโฮสต์เพื่อรับชิป)`}
           </p>
 
           <label className="block text-xs text-[#9b9d92] mt-6">
-            PLAYER NAME
+            PLAYER NAME (ชื่อของคุณ)
             <input
               autoFocus
               maxLength={18}
@@ -258,21 +258,21 @@ export default function Player() {
           </label>
 
           {state?.mode === 'cash' && (
-            <label className="block text-xs text-[#9b9d92] mt-4">
-              ROOM PASSCODE (ถ้ามี)
+            <label className="block text-xs text-[#d3fa74] mt-4 font-bold">
+              BUY-IN CODE (รหัสโค้ดชิปจากโฮสต์)
               <input
                 type="text"
                 value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
-                placeholder="กรอกรหัสผ่านจากโฮสต์"
-                className="block w-full mt-2 p-3 rounded-xl bg-[#0e130f] border border-[#303830] text-white text-base outline-none focus:border-[#d3fa74]"
+                onChange={(e) => setPasscode(e.target.value.toUpperCase())}
+                placeholder="เช่น NORMAL, VIP หรือโค้ดที่ได้มา"
+                className="block w-full mt-2 p-3 rounded-xl bg-[#0e130f] border border-[#303830] text-white uppercase text-base outline-none focus:border-[#d3fa74]"
               />
             </label>
           )}
 
-          {error && <div className="text-sm text-[#ff9988] mt-4 p-3 bg-red-950/40 border border-red-500/30 rounded-xl">{error}</div>}
+          {error && <div className="text-sm text-[#ff9988] mt-4 p-3 bg-red-950/40 border border-red-500/30 rounded-xl font-medium">{error}</div>}
 
-          <button onClick={join} className="btn-primary rounded-xl w-full py-4 mt-6 font-bold">
+          <button onClick={join} className="btn-primary rounded-xl w-full py-4 mt-6 font-bold text-base">
             Join table ↗
           </button>
           <div className="text-center text-[10px] text-[#596157] mt-4">UP TO 8 PLAYERS · WSOP RULES</div>
